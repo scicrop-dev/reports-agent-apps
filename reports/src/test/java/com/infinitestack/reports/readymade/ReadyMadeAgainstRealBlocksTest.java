@@ -75,7 +75,13 @@ class ReadyMadeAgainstRealBlocksTest {
                 new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
                 new BrGeoZarcRiskBlock(null), new BrGeoCropProgressBlock(null), new BrWeatherDailyBlock(null),
                 BrWeatherRainfallBlockAccess.create(null, Path.of("/nonexistent")),
-                new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")));
+                new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")),
+                new CropCalendarBlock(null, null, CropCalendarSettings.defaults()),
+                new CarDataReferenceBlock(null), new CarQuarantineBlock(null), new CarInAreaBlock(null),
+                new BrWeatherWaterBalanceBlock(null, "/nonexistent"), new BrWeatherTemperatureAnomalyBlock(null),
+                new BrGeoSoilUnitsBlock(null), new BrGeoSoilProfilesBlock(null), new BrGeoCensusEvidenceBlock(null),
+                new BrGeoCropProductionHistoryBlock(null), new BrGeoZarcCultivarsBlock(null),
+                new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null));
     }
 
     @Test

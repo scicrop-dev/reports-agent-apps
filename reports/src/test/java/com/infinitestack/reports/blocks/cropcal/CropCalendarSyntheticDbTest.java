@@ -222,7 +222,9 @@ class CropCalendarSyntheticDbTest {
 
     @Test
     void anOldRunThatIsNotFinalIsAskedAgain() throws Exception {
-        Map<String, Object> recent = inputs("2025-11-01", "2026-10-29");
+        // Relative to today: the run is not final only while it ended less than 7 days after "to".
+        java.time.LocalDate to = java.time.LocalDate.now().minusDays(1);
+        Map<String, Object> recent = inputs(to.minusDays(362).toString(), to.toString());
         insertRun(recent, "COMPLETED", null, "3 days", "3 days");
         CropCalendarBlockTest.FakeRuns runs = new CropCalendarBlockTest.FakeRuns();
         runs.pollsUntilDone = Integer.MAX_VALUE;

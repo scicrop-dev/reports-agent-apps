@@ -627,7 +627,12 @@ public final class GeoBlockContractStubs {
                     new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
                     new BrGeoZarcRiskBlock(null), new BrGeoCropProgressBlock(null), new BrWeatherDailyBlock(null),
                     BrWeatherRainfallBlockAccess.create(null, Path.of("/nonexistent")),
-                    new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")))
+                    new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")),
+                    new CropCalendarBlock(null, null, CropCalendarSettings.defaults()),
+                    new BrWeatherWaterBalanceBlock(null, "/nonexistent"), new BrWeatherTemperatureAnomalyBlock(null),
+                    new BrGeoSoilUnitsBlock(null), new BrGeoSoilProfilesBlock(null), new BrGeoCensusEvidenceBlock(null),
+                    new BrGeoCropProductionHistoryBlock(null), new BrGeoZarcCultivarsBlock(null),
+                    new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null))
             .map(ReportBlock::definition)
             .collect(Collectors.toMap(BlockDefinition::id, d -> d));
 
