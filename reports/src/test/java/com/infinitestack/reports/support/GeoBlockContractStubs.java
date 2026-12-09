@@ -3,6 +3,7 @@ package com.infinitestack.reports.support;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.infinitestack.reports.blocks.brgeo.BrGeoBiomesBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCensusEvidenceBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProductionHistoryBlock;
@@ -45,6 +47,7 @@ import com.infinitestack.reports.blocks.isgeosam.IsGeoSamSettings;
 import com.infinitestack.reports.blocks.sathub.IndexSeriesChart;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexSeriesBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubLatestImageBlock;
+import com.infinitestack.reports.blocks.skillslab.SkillsLabPythonBlock;
 import com.infinitestack.reports.engine.block.BlockDefinition;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
 import com.infinitestack.reports.engine.block.ReportBlock;
@@ -124,7 +127,19 @@ public final class GeoBlockContractStubs {
                 stub("brgeo-crop-production-history", in -> cropProductionHistory(bare, in)),
                 stub("brgeo-zarc-cultivars", in -> zarcCultivars(bare)),
                 stub("sathub-index-compare", in -> indexCompare(bare)),
-                stub("sathub-index-anomaly", in -> indexAnomaly(bare)));
+                stub("sathub-index-anomaly", in -> indexAnomaly(bare)),
+                stub("skillslab-python", in -> skillsLab((String) in.get("workflow"))));
+    }
+
+    /** What the script of a workflow printed in a real run over made-up data: skillslab/&lt;workflow&gt;-result.json. */
+    private static Map<String, Object> skillsLab(String workflow) {
+        try (InputStream in = GeoBlockContractStubs.class.getResourceAsStream("/skillslab/" + workflow + "-result.json")) {
+            if (in == null) throw new IllegalArgumentException("no sample result for workflow " + workflow);
+            return map("result", new ObjectMapper().readValue(in, Map.class), "hasResult", true, "status", "SUCCESS",
+                    "triggerId", "sample", "log", "", "durationSeconds", 3.2);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Full: soy in Querência with two rows. Bare: the crop is not zoned there. */
@@ -622,6 +637,7 @@ public final class GeoBlockContractStubs {
 
     /** The real definitions, so a stub can never drift from the Block it stands for. */
     public static final Map<String, BlockDefinition> REAL = Stream.of(
+                    new SkillsLabPythonBlock(null),
                     new BrGeoMunicipalitiesBlock(null), new BrGeoBiomesBlock(null), new BrGeoEmbargoesBlock(null),
                     new BrGeoDeterAlertsBlock(null), new BrGeoProdesBlock(null), new BrGeoCropProductionBlock(null),
                     new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),

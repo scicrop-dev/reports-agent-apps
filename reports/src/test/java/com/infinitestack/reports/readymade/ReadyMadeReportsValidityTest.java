@@ -83,6 +83,7 @@ class ReadyMadeReportsValidityTest {
                     assertTrue(text.contains("Página 1 de " + document.getNumberOfPages()), label + ": " + text);
                     if (report.id().equals("car-socioenvironmental")) checkLaudo(html, text, bare, label);
                     if (report.id().equals("car-socioenvironmental-complete")) checkCompleteLaudo(text, bare, label);
+                    if (report.id().equals("car-perimeter-reconciliation")) checkReconciliation(html, text, bare, label);
                 }
             }
         }
@@ -99,7 +100,8 @@ class ReadyMadeReportsValidityTest {
             if (report.inputs().stream().noneMatch(i -> InputDefinition.PICKER_GIS_DATASET.equals(i.picker()))) continue;
             ValidatedFlow flow = new FlowValidator(registry, limits).validate(report.flow(), report.inputs());
             Map<String, Object> values = new HashMap<>(sampleInputs(report.inputs(), false));
-            values.put("codImovel", null);
+            // A report that requires the CAR code compares it with the GIS dataset: it keeps both.
+            if (report.inputs().stream().noneMatch(i -> "codImovel".equals(i.name()) && i.required())) values.put("codImovel", null);
             values.put("area", null);
             values.put("gisDataset", "7");
             FlowRun run = executor.run(flow, values, new ExecutionMetadata(42L, 1, 1, "u", "USER"));
@@ -138,6 +140,16 @@ class ReadyMadeReportsValidityTest {
             assertFalse(text.contains("Não há Reserva Legal declarada"), label);
             assertFalse(text.contains("Nenhuma sobreposição"), label);
         }
+    }
+
+    /** With both perimeters, the measured differences; with the CAR alone, its limit is the perimeter and nothing was checked. */
+    private static void checkReconciliation(String html, String text, boolean bare, String label) {
+        assertEquals(bare, text.contains("O perímetro adotado é o próprio limite do CAR"), label);
+        assertFalse(text.contains("Comparação não realizada"), label);
+        assertEquals(!bare, text.contains("Divergências de limites"), label);
+        assertEquals(!bare, text.contains("dentro do cliente, fora do CAR"), label);
+        assertFalse(text.contains("Nenhum trecho divergente"), label);
+        assertTrue(html.contains("src=\"data:image/png;base64,"), label);
     }
 
     /** The BR Geo sections of the complete laudo: the alert and the "not monitored" branches. */

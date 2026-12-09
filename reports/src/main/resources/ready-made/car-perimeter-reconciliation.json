@@ -1,0 +1,46 @@
+{
+  "id": "car-perimeter-reconciliation",
+  "version": "1.0.0",
+  "name": "Conciliação de perímetros (CAR x arquivo do cliente)",
+  "description": "Compara o limite de um imóvel no CAR com o perímetro enviado pelo cliente (polígono ou dado GIS): mapa com os dois limites, quadro de áreas, trechos divergentes numerados com área e coordenada, e os imóveis do CAR dentro do perímetro do cliente.",
+  "category": "Avaliação de imóveis",
+  "inputs": [
+    { "name": "codImovel", "type": "string", "required": true, "label": "Código do imóvel no CAR" },
+    { "name": "gisDataset", "type": "string", "required": false, "picker": "gis-dataset", "label": "Perímetro do cliente: dado GIS do Data Library (em branco, o relatório usa só o limite do CAR)" },
+    { "name": "gisFeature", "type": "number", "required": false, "picker": "gis-feature", "label": "Feição do dado GIS (opcional; padrão todos os polígonos)" },
+    { "name": "area", "type": "geometry", "required": false, "label": "Ou o perímetro do cliente em GeoJSON, no lugar do dado GIS" },
+    { "name": "farmName", "type": "string", "required": false, "label": "Nome da fazenda (opcional)" },
+    { "name": "baseDate", "type": "date", "required": false, "label": "Data-base da avaliação (opcional)" },
+    { "name": "skillsLabProject", "type": "string", "required": false, "label": "Id do projeto do Skills Lab com o workflow perimeter-reconciliation (sem ele, o relatório sai sem o mapa e a medição das divergências)" }
+  ],
+  "flow": {
+    "nodes": [
+      { "id": "property", "block": "car-property" },
+      { "id": "car", "block": "car-property-geometry" },
+      { "id": "client", "block": "report-area", "optional": true },
+      { "id": "municipalities", "block": "brgeo-municipalities", "optional": true },
+      { "id": "carRef", "block": "car-data-reference", "optional": true },
+      { "id": "inClient", "block": "car-in-area", "optional": true },
+      { "id": "carMap", "block": "car-property-map", "optional": true },
+      { "id": "compare", "block": "skillslab-python", "values": {"workflow": "perimeter-reconciliation", "timeoutSeconds": 60}, "optional": true }
+    ],
+    "connections": [
+      { "from": "inputs.codImovel", "to": "property.codImovel" },
+      { "from": "inputs.codImovel", "to": "car.codImovel" },
+      { "from": "inputs.area", "to": "client.geometry" },
+      { "from": "inputs.gisDataset", "to": "client.gisDataset" },
+      { "from": "inputs.gisFeature", "to": "client.gisFeature" },
+      { "from": "car.geometry", "to": "municipalities.geometry" },
+      { "from": "inputs.codImovel", "to": "carRef.codImovel" },
+      { "from": "client.geometry", "to": "inClient.geometry" },
+      { "from": "inputs.codImovel", "to": "carMap.codImovel" },
+      { "from": "inputs.skillsLabProject", "to": "compare.projectId" },
+      { "from": "inputs.codImovel", "to": "compare.text" },
+      { "from": "property.declaredAreaHa", "to": "compare.number" },
+      { "from": "client.geometry", "to": "compare.geometry" }
+    ]
+  },
+  "templateHtmlFile": "car-perimeter-reconciliation.html",
+  "templateCssFile": "report-base.css",
+  "page": { "size": "A4", "orientation": "portrait", "marginMm": 18 }
+}

@@ -113,8 +113,9 @@ alterado a cópia, o diff mostra o que ele perderia; um merge automático fica f
 | 13 | `area-soil-aptitude` | Solo e aptidão agrícola | CAR, polígono **ou** GIS, `crop`, `season?` | `report-area`, `car-property` (opcional), `brgeo-municipalities`, `brgeo-soil-units`, `brgeo-soil-profiles`, `brgeo-zarc-risk`, `brgeo-zarc-cultivars`, `brweather-water-balance`, `brgeo-crop-production-history` | **1.0.0** |
 | 14 | `area-car-properties` | Imóveis do CAR na área | polígono, GIS **ou** CAR, `limit?` | `report-area`, `car-in-area`, `brgeo-municipalities`, `brgeo-biomes`, `brgeo-embargoes`, `car-data-reference` (opcional) | **1.0.0** |
 | 15 | `area-crop-calendar` | Calendário da safra do talhão (Sentinel-2 + Sentinel-1) | polígono, GIS **ou** CAR (um talhão), `from?`, `to?` | `report-area`, `car-property` (opcional), `cropcal-field-calendar` | **1.0.0**. Roda o is-crop-calendar no Skills Lab |
+| 16 | `car-perimeter-reconciliation` | Conciliação de perímetros (CAR x arquivo do cliente) | CAR e, se houver, polígono ou GIS do cliente, `farmName?`, `baseDate?`, `skillsLabProject?` | `car-property`, `car-property-geometry`, `report-area`, `brgeo-municipalities`, `car-data-reference`, `car-in-area`, `car-property-map`, `skillslab-python` (os seis últimos opcionais) | **1.0.0**. Roda o perimeter-reconciliation no Skills Lab |
 
-Os prontos 2 a 15 usam o CSS comum `report-base.css` (o 1 mantém o seu). Um pronto só roda quando
+Os prontos 2 a 16 usam o CSS comum `report-base.css` (o 1 mantém o seu). Um pronto só roda quando
 **todos** os seus Blocks estão utilizáveis, inclusive os opcionais. Por isso os prontos só do CAR (1)
 e só do BR Geo (3) continuam existindo: rodam onde só há uma das fontes, e as adições da 1.1.0 de cada
 um ficaram dentro da sua fonte (o 1 ganhou só Blocks do CAR; o 3, só do BR Geo).
@@ -347,7 +348,17 @@ colheita, não identifica a cultura, fonte Planetary Computer). A primeira execu
 costuma sair "em andamento" (o cálculo leva de 4 a 7 min); a seguinte lê o resultado guardado. Precisa
 do is-crop-calendar instalado e liberado na instância ([INTEGRATIONS.md](INTEGRATIONS.md) §5).
 
-### 5.16 Ideias (não decididas)
+### 5.16 Conciliação de perímetros (`car-perimeter-reconciliation`, 1.0.0)
+
+Diferente dos outros, recebe `codImovel` (obrigatório) **e**, quando houver, o perímetro do cliente
+(`gisDataset` ou `area`). Só com o CAR, o perímetro adotado é o dele e o relatório diz que não houve
+conferência com outra fonte. Seções: localização, mapa com os dois limites, quadro de áreas (referência: área calculada do
+CAR), divergências com os trechos numerados, imóveis do CAR no perímetro do cliente e fontes. O mapa e a
+medição vêm do script `perimeter-reconciliation` (repo `infinitestack-agent-scripts`, com a instalação no
+README), pelo `skillslab-python`; `skillsLabProject` é o id do projeto onde ele está. Se o script não
+responder ou o arquivo não puder ser lido, sai "Comparação não realizada", nunca como ausência de divergência.
+
+### 5.17 Ideias (não decididas)
 
 Possibilidades levantadas para conversar com o produto. **Nenhuma está decidida nem priorizada.**
 
