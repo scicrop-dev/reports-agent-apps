@@ -350,8 +350,9 @@ do is-crop-calendar instalado e liberado na instância ([INTEGRATIONS.md](INTEGR
 
 ### 5.16 Conciliação de perímetros (`car-perimeter-reconciliation`, 1.0.0)
 
-Recebe `codImovel`, o perímetro do cliente (`gisDataset` ou `area`) **ou os dois**. Só com o perímetro, o
-script compara com o imóvel do CAR de maior sobreposição, e o relatório pede para confirmar. Só com o CAR,
+Recebe `codImovel`, o perímetro do cliente (`gisDataset` ou `area`, que aceita arquivo KMZ, KML ou GeoJSON)
+**ou os dois**. Só com o perímetro, o script compara com o imóvel do CAR de maior sobreposição, e o
+relatório pede para confirmar. Só com o CAR,
 o perímetro adotado é o dele e o relatório diz que não houve conferência com outra fonte. Seções:
 localização, mapa com os dois limites, quadro de áreas (referência: área calculada do CAR), divergências
 com os trechos numerados, imóveis do CAR no perímetro do cliente e fontes. O mapa e a medição vêm do script
