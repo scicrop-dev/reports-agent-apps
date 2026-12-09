@@ -140,6 +140,48 @@ class ReadyMadeReportsValidityTest {
         }
     }
 
+    /** The reconciliation takes the CAR code, the client's perimeter or both, and never calls a missing comparison "no divergence". */
+    @Test
+    void reconciliationSaysWhatItComparedForEachInput() throws Exception {
+        String both = reconciliation(false, true, true, true);
+        assertTrue(both.contains("Divergências de limites") && both.contains("se é do imóvel e falta no CAR ou está em outro CAR"), both);
+        assertFalse(both.contains("maior sobreposição"), both);
+
+        String polygonOnly = reconciliation(false, false, true, true);
+        assertTrue(polygonOnly.contains("Divergências de limites") && polygonOnly.contains("maior sobreposição"), polygonOnly);
+        assertTrue(polygonOnly.contains("(localizado pelo perímetro)"), polygonOnly);
+
+        String carOnly = reconciliation(false, true, false, true);
+        assertTrue(carOnly.contains("O perímetro adotado é o próprio limite do CAR"), carOnly);
+        assertFalse(carOnly.contains("Divergências de limites") || carOnly.contains("Comparação não realizada"), carOnly);
+
+        assertTrue(reconciliation(false, true, true, false).contains("Comparação não realizada"), "no script, both");
+        assertTrue(reconciliation(false, false, true, false).contains("Comparação não realizada"), "no script, polygon");
+        assertTrue(reconciliation(true, false, true, false).contains("Nenhum imóvel do CAR foi encontrado"), "no CAR there");
+        assertTrue(reconciliation(false, false, false, true).contains("Informe o código do CAR"), "nothing given");
+    }
+
+    private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
+        List<ReportBlock> blocks = new ArrayList<>(CarBlockContractStubs.all(bare));
+        blocks.addAll(GeoBlockContractStubs.all(bare));
+        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals("car-perimeter-reconciliation")).findFirst().orElseThrow();
+        Map<String, Object> values = new HashMap<>();
+        for (InputDefinition input : report.inputs()) {
+            boolean filled = switch (input.name()) {
+                case "codImovel" -> withCar;
+                case "area" -> withPolygon;
+                case "skillsLabProject" -> withScript;
+                default -> false;
+            };
+            values.put(input.name(), filled ? sampleValue(input) : null);
+        }
+        FlowRun run = executor.run(new FlowValidator(new BlockRegistry(blocks), limits).validate(report.flow(), report.inputs()), values,
+                new ExecutionMetadata(42L, 1, 1, "u", "USER"));
+        assertTrue(run.completed(), String.valueOf(run.failure()));
+        return templates.render(report.name(), report.templateHtml(), report.templateCss(), report.page(), run.context().templateModel(
+                ExecutionContext.reportMetadata(report.name(), 1, 42L, Instant.parse("2026-10-26T13:00:00Z"))));
+    }
+
     /** The BR Geo sections of the complete laudo: the alert and the "not monitored" branches. */
     private static void checkCompleteLaudo(String text, boolean bare, String label) {
         if (bare) {
