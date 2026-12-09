@@ -2,10 +2,10 @@
   "id": "car-perimeter-reconciliation",
   "version": "1.0.0",
   "name": "Conciliação de perímetros (CAR x arquivo do cliente)",
-  "description": "Compara o limite de um imóvel no CAR com o perímetro enviado pelo cliente (polígono ou dado GIS): mapa com os dois limites, quadro de áreas, trechos divergentes numerados com área e coordenada, e os imóveis do CAR dentro do perímetro do cliente.",
+  "description": "A partir do código do CAR, do perímetro enviado pelo cliente (polígono ou dado GIS) ou dos dois, compara o limite do CAR com o do cliente: mapa com os dois limites, quadro de áreas, trechos divergentes numerados com área e coordenada, e os imóveis do CAR dentro do perímetro do cliente.",
   "category": "Avaliação de imóveis",
   "inputs": [
-    { "name": "codImovel", "type": "string", "required": true, "label": "Código do imóvel no CAR" },
+    { "name": "codImovel", "type": "string", "required": false, "label": "Código do imóvel no CAR (em branco, o relatório procura o imóvel pelo perímetro do cliente)" },
     { "name": "gisDataset", "type": "string", "required": false, "picker": "gis-dataset", "label": "Perímetro do cliente: dado GIS do Data Library (em branco, o relatório usa só o limite do CAR)" },
     { "name": "gisFeature", "type": "number", "required": false, "picker": "gis-feature", "label": "Feição do dado GIS (opcional; padrão todos os polígonos)" },
     { "name": "area", "type": "geometry", "required": false, "label": "Ou o perímetro do cliente em GeoJSON, no lugar do dado GIS" },
@@ -15,8 +15,8 @@
   ],
   "flow": {
     "nodes": [
-      { "id": "property", "block": "car-property" },
-      { "id": "car", "block": "car-property-geometry" },
+      { "id": "property", "block": "car-property", "optional": true },
+      { "id": "car", "block": "car-property-geometry", "optional": true },
       { "id": "client", "block": "report-area", "optional": true },
       { "id": "municipalities", "block": "brgeo-municipalities", "optional": true },
       { "id": "carRef", "block": "car-data-reference", "optional": true },
@@ -30,13 +30,13 @@
       { "from": "inputs.area", "to": "client.geometry" },
       { "from": "inputs.gisDataset", "to": "client.gisDataset" },
       { "from": "inputs.gisFeature", "to": "client.gisFeature" },
-      { "from": "car.geometry", "to": "municipalities.geometry" },
+      { "from": "client.geometry", "to": "municipalities.geometry" },
       { "from": "inputs.codImovel", "to": "carRef.codImovel" },
+      { "from": "municipalities.mainUf", "to": "carRef.uf" },
       { "from": "client.geometry", "to": "inClient.geometry" },
       { "from": "inputs.codImovel", "to": "carMap.codImovel" },
       { "from": "inputs.skillsLabProject", "to": "compare.projectId" },
       { "from": "inputs.codImovel", "to": "compare.text" },
-      { "from": "property.declaredAreaHa", "to": "compare.number" },
       { "from": "client.geometry", "to": "compare.geometry" }
     ]
   },

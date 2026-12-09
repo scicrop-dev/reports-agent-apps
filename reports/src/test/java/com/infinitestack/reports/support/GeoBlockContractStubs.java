@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.infinitestack.reports.blocks.brgeo.BrGeoBiomesBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCensusEvidenceBlock;
@@ -128,14 +129,19 @@ public final class GeoBlockContractStubs {
                 stub("brgeo-zarc-cultivars", in -> zarcCultivars(bare)),
                 stub("sathub-index-compare", in -> indexCompare(bare)),
                 stub("sathub-index-anomaly", in -> indexAnomaly(bare)),
-                stub("skillslab-python", in -> skillsLab((String) in.get("workflow"))));
+                stub("skillslab-python", in -> skillsLab(in)));
     }
 
     /** What the script of a workflow printed in a real run over made-up data: skillslab/&lt;workflow&gt;-result.json. */
-    private static Map<String, Object> skillsLab(String workflow) {
+    private static Map<String, Object> skillsLab(Map<String, Object> inputs) {
+        Object workflow = inputs.get("workflow");
         try (InputStream in = GeoBlockContractStubs.class.getResourceAsStream("/skillslab/" + workflow + "-result.json")) {
             if (in == null) throw new IllegalArgumentException("no sample result for workflow " + workflow);
-            return map("result", new ObjectMapper().readValue(in, Map.class), "hasResult", true, "status", "SUCCESS",
+            // like the script: nothing to compare without the client's perimeter, and the CAR is found when not given
+            Map<String, Object> result = inputs.get("geometry") == null ? null
+                    : new ObjectMapper().readValue(in, new TypeReference<LinkedHashMap<String, Object>>() {});
+            if (result != null) result.put("autoCar", inputs.get("text") == null);
+            return map("result", result, "hasResult", result != null, "status", "SUCCESS",
                     "triggerId", "sample", "log", "", "durationSeconds", 3.2);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
