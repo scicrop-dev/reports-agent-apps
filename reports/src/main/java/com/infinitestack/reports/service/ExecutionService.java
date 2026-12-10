@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.infinitestack.reports.dto.PreviewResult;
@@ -48,6 +50,11 @@ import com.infinitestack.reports.web.CurrentUser;
 public class ExecutionService {
 
     private static final int HISTORY_LIMIT = 50;
+    private static final int WAITING_LIMIT = 50;
+    /** A little more than the 24 h Satellite Hub gives a request, so its own answer comes first. */
+    static final Duration MAX_WAIT = Duration.ofHours(26);
+
+    private static final Logger log = LoggerFactory.getLogger(ExecutionService.class);
 
     private final ReportService reports;
     private final FlowValidator flowValidator;
@@ -108,6 +115,44 @@ public class ExecutionService {
         return get(executionId);
     }
 
+    /** Completes the stored executions whose pending sections became ready ({@link ExecutionStatus#WAITING}). */
+    public void completeWaiting() {
+        for (long id : repository.waiting(WAITING_LIMIT)) {
+            try {
+                complete(get(id));
+            } catch (RuntimeException e) {
+                // One execution must not hold the others; this one is tried again in the next round.
+                log.warn("[REPORTS] execution={} could not be completed: {}", id, e.getMessage());
+            }
+        }
+    }
+
+    private void complete(Execution waiting) {
+        boolean last = waiting.createdAt().plus(MAX_WAIT).isBefore(Instant.now());
+        Outcome outcome;
+        try {
+            Prepared prepared = prepare(waiting.reportId(), waiting.reportVersion(), waiting.inputs());
+            Instant startedAt = Instant.now();
+            FlowRun run = flowExecutor.resume(prepared.flow(), prepared.inputs(), new ExecutionMetadata(waiting.id(), waiting.reportId(),
+                    waiting.reportVersion(), waiting.startedBy(), null, last), waiting.blocks());
+            if (!last && FlowExecutor.pending(prepared.flow(), run.context().values())) return;
+            outcome = outcome(prepared, waiting.id(), startedAt, blockVersions(prepared), run);
+        } catch (ApiException e) {
+            // The report was deleted, or can no longer run: what is stored is all there will be.
+            log.warn("[REPORTS] execution={} stops waiting: {}", waiting.id(), e.getMessage());
+            repository.stopWaiting(waiting.id());
+            return;
+        }
+        if (outcome.status() == ExecutionStatus.COMPLETED) {
+            long durationMs = outcome.durationMs() + (waiting.durationMs() == null ? 0 : waiting.durationMs());
+            repository.finish(waiting.id(), outcome.status(), outcome.values(), outcome.blockVersions(), null,
+                    outcome.finishedAt(), durationMs, outcome.blocks());
+            log.info("[REPORTS] execution={} completed after waiting", waiting.id());
+        } else if (last) {
+            repository.stopWaiting(waiting.id());
+        }
+    }
+
     public PreviewResult preview(long reportId, Integer versionNumber, Map<String, Object> rawInputs, CurrentUser user) {
         Prepared prepared = prepare(reportId, versionNumber, rawInputs);
         Outcome outcome = run(prepared, null, user);
@@ -133,7 +178,7 @@ public class ExecutionService {
      */
     public String resultHtml(long executionId) {
         Execution execution = get(executionId);
-        if (execution.status() != ExecutionStatus.COMPLETED) {
+        if (execution.status() != ExecutionStatus.COMPLETED && execution.status() != ExecutionStatus.WAITING) {
             throw ApiException.conflict("Execution " + executionId + " did not complete (" + execution.status() + ")");
         }
         Report report = reports.get(execution.reportId());
@@ -204,8 +249,7 @@ public class ExecutionService {
 
     private Outcome run(Prepared prepared, Long executionId, CurrentUser user) {
         Instant startedAt = Instant.now();
-        Map<String, String> blockVersions = new LinkedHashMap<>();
-        prepared.flow().steps().forEach(s -> blockVersions.put(s.block().definition().id(), s.block().definition().version()));
+        Map<String, String> blockVersions = blockVersions(prepared);
 
         // VALIDATING: the Blocks must still be released and have their data.
         List<String> blockProblems = blockService.problemsFor(prepared.version().flow().nodes().stream().map(FlowNode::block).toList());
@@ -217,7 +261,16 @@ public class ExecutionService {
         // RUNNING
         ExecutionMetadata metadata = new ExecutionMetadata(executionId, prepared.report().id(),
                 prepared.version().version(), user.id(), user.role());
-        FlowRun run = flowExecutor.run(prepared.flow(), prepared.inputs(), metadata);
+        return outcome(prepared, executionId, startedAt, blockVersions, flowExecutor.run(prepared.flow(), prepared.inputs(), metadata));
+    }
+
+    private static Map<String, String> blockVersions(Prepared prepared) {
+        Map<String, String> versions = new LinkedHashMap<>();
+        prepared.flow().steps().forEach(s -> versions.put(s.block().definition().id(), s.block().definition().version()));
+        return versions;
+    }
+
+    private Outcome outcome(Prepared prepared, Long executionId, Instant startedAt, Map<String, String> blockVersions, FlowRun run) {
         Map<String, Map<String, Object>> values = run.context().values();
         if (!run.completed()) {
             FlowRun.Failure failure = run.failure();
@@ -226,14 +279,15 @@ public class ExecutionService {
                     List.of(failure.message())));
         }
 
-        // RENDERING
+        // RENDERING. Only a stored execution waits: a preview has nowhere to be completed.
+        boolean waiting = executionId != null && FlowExecutor.pending(prepared.flow(), values);
         try {
             String html = templateRenderer.render(prepared.report().name(), prepared.version().templateHtml(),
                     prepared.version().templateCss(), prepared.version().page(), run.context().templateModel(
                             ExecutionContext.reportMetadata(prepared.report().name(), prepared.version().version(),
                                     executionId, Instant.now())));
             Instant finishedAt = Instant.now();
-            return new Outcome(ExecutionStatus.COMPLETED, startedAt, finishedAt, Duration.between(startedAt, finishedAt).toMillis(),
+            return new Outcome(waiting ? ExecutionStatus.WAITING : ExecutionStatus.COMPLETED, startedAt, finishedAt, Duration.between(startedAt, finishedAt).toMillis(),
                     values, blockVersions, run.blocks(), null, html);
         } catch (TemplateException e) {
             return Outcome.failed(startedAt, values, blockVersions, run.blocks(), new ExecutionError(ExecutionStatus.RENDERING,

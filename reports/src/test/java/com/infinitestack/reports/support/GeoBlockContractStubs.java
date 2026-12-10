@@ -47,6 +47,7 @@ import com.infinitestack.reports.blocks.isgeosam.IsGeoSamFieldCandidatesBlock;
 import com.infinitestack.reports.blocks.isgeosam.IsGeoSamSettings;
 import com.infinitestack.reports.blocks.sathub.IndexSeriesChart;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexSeriesBlock;
+import com.infinitestack.reports.blocks.sathub.SatelliteHubAreaRequestBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubLatestImageBlock;
 import com.infinitestack.reports.blocks.skillslab.SkillsLabPythonBlock;
 import com.infinitestack.reports.engine.block.BlockDefinition;
@@ -112,6 +113,8 @@ public final class GeoBlockContractStubs {
                                         map("product", "Milho (em grão)", "plantedHa", 120000.0, "harvestedHa", 120000.0, "quantity", 744000.0,
                                                 "quantityUnit", "Toneladas", "yieldKgHa", 6200.0, "valueThousandBrl", 669600.0, "shareOfHarvestedPercent", 27.6)),
                                 "count", 2, "totalHarvestedHa", 434800.0, "totalValueThousandBrl", 2998000.0, "truncated", false, "uf", "MT")),
+                stub("sathub-area-request", in -> map("geometry", in.get("geometry"), "status", bare ? "QUEUED" : "DONE", "pending", bare,
+                        "preview", false, "failed", false, "message", null, "from", "2025-10-26", "to", "2026-10-26")),
                 stub("sathub-index-series", in -> indexSeries(bare)),
                 stub("sathub-latest-image", in -> latestImage(bare || Boolean.TRUE.equals(in.get("onlyWithUntil")) && in.get("until") == null)),
                 stub("isgeosam-field-candidates", in -> fieldCandidates(bare)),
@@ -648,6 +651,7 @@ public final class GeoBlockContractStubs {
                     new BrGeoMunicipalitiesBlock(null), new BrGeoBiomesBlock(null), new BrGeoEmbargoesBlock(null),
                     new BrGeoDeterAlertsBlock(null), new BrGeoProdesBlock(null), new BrGeoCropProductionBlock(null),
                     new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
+                new SatelliteHubAreaRequestBlock(null, null),
                     new BrGeoZarcRiskBlock(null), new BrGeoCropProgressBlock(null), new BrWeatherDailyBlock(null),
                     BrWeatherRainfallBlockAccess.create(null, Path.of("/nonexistent")),
                     new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")),

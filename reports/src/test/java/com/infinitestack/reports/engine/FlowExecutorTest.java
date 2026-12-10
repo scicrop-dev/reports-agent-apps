@@ -131,4 +131,27 @@ class FlowExecutorTest {
         assertTrue(run.completed());
         assertEquals(5.0, run.context().values().get("s").get("total"));
     }
+
+    @Test
+    void resumesOnlyThePendingNodeAndTheOnesFedByIt() throws Exception {
+        var flow = validator.validate(new FlowDefinition(
+                List.of(new FlowNode("other", "test-upper", Map.of("text", "a")), new FlowNode("data", "test-preparing", Map.of()),
+                        new FlowNode("after", "test-upper", Map.of())),
+                List.of(new FlowConnection("data.text", "after.text"))), inputs);
+        TestBlocks.Preparing.READY.set(false);
+        FlowRun first = executor.run(flow, Map.of("name", "x"), metadata);
+        assertTrue(FlowExecutor.pending(flow, first.context().values()));
+        assertEquals("PREPARING", first.context().values().get("after").get("text"), "the first run goes to the end");
+
+        FlowRun still = executor.resume(flow, Map.of("name", "x"), metadata, first.blocks());
+        assertTrue(FlowExecutor.pending(flow, still.context().values()));
+
+        TestBlocks.Preparing.READY.set(true);
+        FlowRun done = executor.resume(flow, Map.of("name", "x"), metadata, first.blocks());
+        assertTrue(done.completed() && !FlowExecutor.pending(flow, done.context().values()));
+        assertEquals("READY", done.context().values().get("after").get("text"));
+        BlockRun other = first.blocks().stream().filter(b -> b.nodeId().equals("other")).findFirst().orElseThrow();
+        assertTrue(done.blocks().contains(other), "a node that was not pending keeps its run");
+        assertEquals(List.of(0, 1, 2), done.blocks().stream().map(BlockRun::position).toList());
+    }
 }

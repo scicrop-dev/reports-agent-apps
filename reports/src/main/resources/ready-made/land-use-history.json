@@ -1,8 +1,8 @@
 {
   "id": "land-use-history",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Uso do solo e histórico (informado x Sentinel x CAR)",
-  "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar, a evolução dos índices de vegetação das áreas cadastradas no Satellite Hub e a imagem de satélite mais recente e a da data-base, com mapa e histograma dos índices.",
+  "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar, a evolução dos índices de vegetação, processada pelo Satellite Hub (na primeira vez, essa seção fica em processamento e o relatório se completa sozinho), e a imagem de satélite mais recente e a da data-base, com mapa e histograma dos índices.",
   "category": "Monitoramento",
   "inputs": [
     { "name": "codImovel", "type": "string", "required": false, "label": "Código do imóvel no CAR (ou deixe em branco e informe o arquivo ou um dado GIS)" },
@@ -18,6 +18,7 @@
     "nodes": [
       { "id": "area", "block": "report-area" },
       { "id": "property", "block": "car-property", "optional": true },
+      { "id": "hub", "block": "sathub-area-request", "values": {"days": 365}, "optional": true },
       { "id": "ndvi", "block": "sathub-index-series", "values": {"index": "ndvi", "days": 1830, "minInsidePercent": 50}, "optional": true },
       { "id": "ndmi", "block": "sathub-index-series", "values": {"index": "ndmi", "days": 1830, "minInsidePercent": 50}, "optional": true },
       { "id": "landUse", "block": "skillslab-python", "values": {"workflow": "land-use-history", "timeoutSeconds": 60}, "optional": true },
@@ -36,8 +37,10 @@
       { "from": "inputs.baseDate", "to": "landUse.date" },
       { "from": "inputs.informedUse", "to": "landUse.text" },
       { "from": "area.geometry", "to": "image.geometry" },
-      { "from": "area.geometry", "to": "ndvi.geometry" },
-      { "from": "area.geometry", "to": "ndmi.geometry" },
+      { "from": "area.geometry", "to": "hub.geometry" },
+      { "from": "area.label", "to": "hub.name" },
+      { "from": "hub.geometry", "to": "ndvi.geometry" },
+      { "from": "hub.geometry", "to": "ndmi.geometry" },
       { "from": "area.geometry", "to": "baseImage.geometry" },
       { "from": "inputs.baseDate", "to": "baseImage.until" }
     ]

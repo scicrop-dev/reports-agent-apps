@@ -55,6 +55,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   pool somente leitura, e `docs()` com a documentação que o editor mostra).
   Os Blocks de `src/test/.../support/TestBlocks` são só de teste e não entram no `.ispz`.
 - Integrações com outros apps (Satellite Hub, scripts Python do Skills Lab): [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+- **Execução que espera (`WAITING`):** um Block cujo dado é preparado por outro app implementa `pending(outputs)`;
+  `service/WaitingExecutions` retoma a execução a cada `reports.waiting.poll-ms` (`REPORTS_WAITING_POLL_MS`, 60 s).
+  Hoje só o `sathub-area-request`, que chama o Satellite Hub pela porta plugin-a-plugin (INTEGRATIONS.md §1.3).
 - **Skills Lab:** o Block `skillslab-python` roda um script Python do Skills Lab por um workflow do
   projeto, pela porta interna `/api/extensions/internal/workflows` do back (infinitestack-back#1280,
   `HostWorkflowClient`). Cada workflow precisa estar liberado para o app em

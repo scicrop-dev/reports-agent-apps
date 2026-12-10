@@ -14,6 +14,7 @@
     <tr><th>Execução</th><td>{{#report.executionId}}nº {{report.executionId}} (versão {{report.version}} do relatório){{/report.executionId}}{{^report.executionId}}Prévia, não registrada no histórico{{/report.executionId}}</td></tr>
   </table>
   <p class="note">Documento de apoio à caracterização e à vistoria: não estima valor nem conclui sobre regularidade fundiária ou ambiental.</p>
+  {{#hub.pending}}<p class="alert">Relatório parcial: a evolução dos índices de vegetação (seção 3) ainda está em processamento.</p>{{/hub.pending}}
 </div>
 
 <div class="section">
@@ -69,6 +70,8 @@
 
 <div class="section">
   <h2><span class="num">3</span> Evolução dos índices de vegetação</h2>
+  {{#hub.pending}}<p class="alert">Em processamento no Satellite Hub. Pode levar de minutos a algumas horas. Esta seção se completa sozinha: abra de novo esta execução mais tarde.</p>{{/hub.pending}}
+  {{#hub.failed}}<p class="alert">O Satellite Hub não processou esta área{{#hub.message}}: {{hub.message}}{{/hub.message}}.</p>{{/hub.failed}}
   {{#ndvi.latestDate}}
   <h3>NDVI - vigor da vegetação</h3>
   <img class="chart" src="{{ndvi.chart}}" alt="Evolução do NDVI">
@@ -89,10 +92,10 @@
     </tbody>
   </table>
   {{#ndvi.truncated}}<p class="alert">Há mais de 50 áreas cadastradas aqui: a evolução usa as 50 maiores.</p>{{/ndvi.truncated}}
-  {{^ndvi.latestDate}}<p class="alert">A área está cadastrada no Satellite Hub, mas ainda não há imagem processada com pelo menos metade dela sem nuvem.</p>{{/ndvi.latestDate}}
+  {{^ndvi.latestDate}}{{^hub.pending}}<p class="alert">A área está cadastrada no Satellite Hub, mas ainda não há imagem processada com pelo menos metade dela sem nuvem.</p>{{/hub.pending}}{{/ndvi.latestDate}}
   <p class="note">A linha é a média das áreas da tabela em cada imagem, e a faixa vai do percentil 10 ao 90. Até 5 anos, conforme o que o Satellite Hub já processou. Só entram imagens com pelo menos metade da área sem nuvem.</p>
   {{/-last}}{{/ndvi.areas}}
-  {{^ndvi.areas}}{{#ndvi.chart}}<p class="alert">Evolução não disponível: esta área não está cadastrada no Satellite Hub. Cadastre a fazenda, espere o processamento e gere o relatório de novo.</p>{{/ndvi.chart}}
+  {{^ndvi.areas}}{{#ndvi.chart}}{{#hub.preview}}<p class="alert">A prévia não pede o processamento da área. Gere o relatório (Execute) para o Satellite Hub processar a evolução.</p>{{/hub.preview}}{{/ndvi.chart}}
   {{^ndvi.chart}}<p class="alert">Evolução não consultada nesta execução: os dados do Satellite Hub não responderam.</p>{{/ndvi.chart}}{{/ndvi.areas}}
 </div>
 
@@ -163,7 +166,7 @@
     <li>MapBiomas: não consultado nesta versão do relatório.</li>
     <li>CAR: feições declaradas no SICAR (car-agent-app) dos imóveis não cancelados que cortam a área. Informação autodeclaratória.</li>
     <li>Imagem: Sentinel-2 L2A (Copernicus/ESA), pelo catálogo Earth Search; índices com as fórmulas do Satellite Hub.</li>
-    <li>Evolução dos índices: calculada pelo Satellite Hub com imagens Sentinel-2 L2A, só para as áreas cadastradas nele. O índice mostra o vigor ou a umidade da vegetação; não identifica a cultura nem comprova desmatamento.</li>
+    <li>Evolução dos índices: calculada pelo Satellite Hub com imagens Sentinel-2 L2A. Área que ainda não estava nele é processada a pedido deste relatório, com os últimos 12 meses. O índice mostra o vigor ou a umidade da vegetação; não identifica a cultura nem comprova desmatamento.</li>
     <li>Não são analisados nesta versão: irrigação e uso por talhão.</li>
   </ul>
 </div>

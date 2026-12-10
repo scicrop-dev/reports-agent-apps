@@ -69,7 +69,7 @@ class SatelliteHubSyntheticDbTest {
         jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
         jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
         jdbc.execute("CREATE TABLE gold.satellite_hub_areas (id bigserial PRIMARY KEY, farm_name text, block_name text, parcel_name text,"
-                + " area_ha numeric, geom geometry(MultiPolygon, 4326))");
+                + " area_ha numeric, agent_uuid text, geom geometry(MultiPolygon, 4326))");
         // schema_ddl() of the analytics script, as it is on satellite-hub-agent-app main
         jdbc.execute("CREATE TABLE gold.satellite_hub_analytics_indices (id BIGSERIAL PRIMARY KEY, slug VARCHAR(60) NOT NULL UNIQUE,"
                 + " name VARCHAR(200) NOT NULL, description TEXT, formula TEXT NOT NULL, bands JSONB, collection VARCHAR(255),"
@@ -122,6 +122,7 @@ class SatelliteHubSyntheticDbTest {
             value(3, 2, scene++, day, 1 + 2 * ndvi(day), 800, 100);
         }
         value(1, 3, scene, END, 0.1, 1000, 100); // area 3 is outside the geometry
+        jdbc.update("UPDATE gold.satellite_hub_areas SET agent_uuid = 'customer' WHERE id IN (1, 2)"); // area 3 came from a request
     }
 
     /** A crop season: low in January, a peak in April, down again by the end of June. */
@@ -298,5 +299,50 @@ class SatelliteHubSyntheticDbTest {
         } finally {
             jdbc.execute("ALTER TABLE gold.satellite_hub_analytics_indices DROP COLUMN IF EXISTS display_min, DROP COLUMN IF EXISTS display_max");
         }
+    }
+
+    /** Only an area the customer's farms do not cover is asked to Satellite Hub, and never by a preview. */
+    @Test
+    void asksSatelliteHubOnlyForWhatIsNotRegistered() {
+        List<String> asked = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicReference<Object> answer = new java.util.concurrent.atomic.AtomicReference<>();
+        AreaRequests hub = (geometry, name, from, to) -> {
+            asked.add(name + " " + java.time.temporal.ChronoUnit.DAYS.between(from, to));
+            if (answer.get() instanceof AreaRequests.Refused e) throw e;
+            if (answer.get() instanceof java.io.IOException e) throw e;
+            return new AreaRequests.Answer((String) answer.get(), from.toString(), to.toString(), "FAILED".equals(answer.get()) ? "motivo" : null);
+        };
+        SatelliteHubAreaRequestBlock block = new SatelliteHubAreaRequestBlock(queries, hub);
+        var stored = new com.infinitestack.reports.engine.block.ExecutionMetadata(7L, 1, 1, "u", "USER");
+        var last = new com.infinitestack.reports.engine.block.ExecutionMetadata(7L, 1, 1, "u", "USER", true);
+        var preview = new com.infinitestack.reports.engine.block.ExecutionMetadata(null, 1, 1, "u", "USER");
+
+        assertEquals("REGISTERED", block.execute(box(-52.20, -12.70, -52.10, -12.65), stored).get("status"));
+        assertEquals("PREVIEW", block.execute(box(-50.00, -10.00, -49.95, -9.95), preview).get("status"));
+        assertEquals(List.of(), asked);
+
+        // Mostly outside the registered farms, and an area that came from a request: both are asked.
+        answer.set("QUEUED");
+        assertTrue(block.pending(block.execute(box(-52.20, -12.70, -52.00, -12.50), stored)));
+        Map<String, Object> request = box(-50.00, -10.00, -49.95, -9.95);
+        assertTrue(block.pending(block.execute(request, stored)));
+        assertEquals(List.of("Farm 365", "Farm 365"), asked);
+        assertEquals("UNAVAILABLE", block.execute(request, last).get("status"), "the last attempt is final");
+
+        answer.set("DONE");
+        Map<String, Object> done = block.execute(request, stored);
+        assertEquals(request.get("geometry"), done.get("geometry"));
+        assertTrue(!block.pending(done) && Boolean.FALSE.equals(done.get("failed")));
+        answer.set("FAILED");
+        assertEquals("motivo", block.execute(request, stored).get("message"));
+        answer.set(new AreaRequests.Refused("sem hub"));
+        assertEquals("sem hub", block.execute(request, stored).get("message"));
+        answer.set(new java.io.IOException("restarting"));
+        assertTrue(block.pending(block.execute(request, stored)), "a hub that does not answer is asked again later");
+    }
+
+    private static Map<String, Object> box(double w, double s, double e, double n) {
+        return Map.of("name", "Farm", "geometry", Map.of("type", "Polygon", "coordinates",
+                List.of(List.of(List.of(w, s), List.of(e, s), List.of(e, n), List.of(w, n), List.of(w, s)))));
     }
 }

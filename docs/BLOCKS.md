@@ -489,6 +489,30 @@ do Satellite Hub em modo período.
 |---|---|---|
 | `minInsidePercent` | number, opcional | com `geometry`, usa só as áreas do Satellite Hub com pelo menos esse % da própria área dentro dela; default 0 (qualquer uma que toque, como antes). Evita que uma fazenda vizinha, que só encosta na divisa, entre na série |
 
+### `sathub-area-request` — Pedir o processamento de uma área
+
+Garante que o Satellite Hub tenha a área do relatório. Se as fazendas cadastradas pelo cliente já cobrem pelo
+menos metade dela, e têm valores calculados, não pede nada. Senão, pede o cadastro e o processamento
+([INTEGRATIONS.md](INTEGRATIONS.md) §1.3). Enquanto isso a execução fica `WAITING` e se completa sozinha.
+
+| Input | Tipo | |
+|---|---|---|
+| `geometry` | geometry | a área; ligue em `report-area.geometry` |
+| `name` | string, opcional | nome da área no Satellite Hub |
+| `days` | number, opcional | dias de imagens até hoje; default 365 (30 a 1830) |
+
+| Output | Tipo | |
+|---|---|---|
+| `geometry` | geometry | a mesma área. Ligue **esta** saída no `sathub-index-series`: é a ligação que faz a série rodar de novo quando a área fica pronta |
+| `status` | string | `REGISTERED`, `QUEUED`, `CATALOG`, `ANALYTICS`, `RETRYING`, `DONE`, `FAILED`, `UNAVAILABLE` ou `PREVIEW` |
+| `pending` / `failed` / `preview` | boolean | escolhem o texto da seção |
+| `message` | string, opcional | por que falhou |
+| `from` / `to` | date, opcionais | período pedido |
+
+**Blocks que esperam:** qualquer Block pode fazer a execução esperar implementando `ReportBlock.pending(outputs)`.
+Ele é chamado várias vezes para a mesma execução, então só deve perguntar, nunca repetir um trabalho; e, com
+`ExecutionMetadata.lastAttempt()`, tem de dar uma resposta final.
+
 ### `sathub-index-compare` — Comparação de índices entre satélites
 
 Séries de vários índices da mesma área lado a lado, em geral um por satélite (Sentinel-2, Landsat 8/9,

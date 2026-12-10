@@ -76,6 +76,7 @@ class ReportsEndToEndDbTest {
     @TestConfiguration
     static class Blocks {
         @Bean ReportBlock upper() { return new TestBlocks.Upper(); }
+        @Bean ReportBlock preparing() { return new TestBlocks.Preparing(); }
         @Bean ReportBlock area() { return new TestBlocks.NeedsTable(); }
     }
 
@@ -85,6 +86,7 @@ class ReportsEndToEndDbTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired CatalogService catalog;
     @Autowired ObjectMapper mapper;
+    @Autowired com.infinitestack.reports.service.ExecutionService executions;
 
     private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String role) {
         return request.header("X-IS-User-Id", role.toLowerCase()).header("X-IS-Username", role.toLowerCase())
@@ -229,5 +231,49 @@ class ReportsEndToEndDbTest {
                 .andExpect(jsonPath("$.parts[?(@.name == 'flow')].changed").value(false));
         mvc.perform(as(get(BASE + "/reports/" + id + "/versions/2/variables"), "USER"))
                 .andExpect(jsonPath("$[*].path", hasItem("area.details")));
+    }
+
+    /** A section prepared elsewhere: the result can be read at once and completes by itself, or stops waiting after the limit. */
+    @Test
+    void aWaitingExecutionCompletesByItself() throws Exception {
+        TestBlocks.Preparing.READY.set(false);
+        catalog.refresh();
+        mvc.perform(as(post(BASE + "/blocks/test-preparing/release"), "ADMIN")).andExpect(status().isOk());
+        long id = json(as(post(BASE + "/reports"), "USER").content("{\"name\":\"Waiting report\"}"), 201).get("id").asLong();
+        json(as(put(BASE + "/reports/" + id + "/versions/1"), "USER").content(mapper.writeValueAsString(java.util.Map.of("inputs", List.of(),
+                "flow", java.util.Map.of("nodes", List.of(java.util.Map.of("id", "data", "block", "test-preparing")), "connections", List.of()),
+                "templateHtml", "<p>{{data.text}}</p>", "templateCss", ""))), 200);
+
+        mvc.perform(as(post(BASE + "/reports/" + id + "/preview"), "USER").content("{\"version\":1}"))
+                .andExpect(jsonPath("$.execution.status").value("COMPLETED"));
+        long first = waiting(id);
+        long second = waiting(id);
+        executions.completeWaiting();
+        mvc.perform(as(get(BASE + "/executions/" + first), "USER")).andExpect(jsonPath("$.status").value("WAITING"));
+        mvc.perform(as(get(BASE + "/executions/" + first + "/result"), "USER")).andExpect(content().string(containsString("<p>preparing</p>")));
+
+        // Past the limit the Block gives its final answer; the other execution goes on waiting.
+        jdbc.update("UPDATE reports_test.reports_execution SET created_at = now() - interval '27 hours' WHERE id = ?", first);
+        executions.completeWaiting();
+        result(first, "gave up");
+        mvc.perform(as(get(BASE + "/executions/" + second), "USER")).andExpect(jsonPath("$.status").value("WAITING"));
+
+        TestBlocks.Preparing.READY.set(true);
+        executions.completeWaiting();
+        result(second, "ready");
+        // The other test counts the released Blocks.
+        mvc.perform(as(delete(BASE + "/blocks/test-preparing/release"), "ADMIN")).andExpect(status().isNoContent());
+    }
+
+    private long waiting(long reportId) throws Exception {
+        JsonNode execution = json(as(post(BASE + "/reports/" + reportId + "/execute"), "USER").content("{\"version\":1}"), 200);
+        org.junit.jupiter.api.Assertions.assertEquals("WAITING", execution.get("status").asText(), execution.toString());
+        return execution.get("id").asLong();
+    }
+
+    private void result(long executionId, String text) throws Exception {
+        mvc.perform(as(get(BASE + "/executions/" + executionId), "USER")).andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.blocks.length()").value(1));
+        mvc.perform(as(get(BASE + "/executions/" + executionId + "/result"), "USER")).andExpect(content().string(containsString("<p>" + text + "</p>")));
     }
 }
