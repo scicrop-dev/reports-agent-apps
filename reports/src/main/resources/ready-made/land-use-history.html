@@ -68,7 +68,36 @@
 {{/landUse.hasResult}}
 
 <div class="section">
-  <h2><span class="num">3</span> Imagem mais recente e índices de vegetação</h2>
+  <h2><span class="num">3</span> Evolução dos índices de vegetação</h2>
+  {{#ndvi.latestDate}}
+  <h3>NDVI - vigor da vegetação</h3>
+  <img class="chart" src="{{ndvi.chart}}" alt="Evolução do NDVI">
+  <p class="note">{{ndvi.count}} imagem(ns). Média do período {{ndvi.periodMean}}, entre {{ndvi.periodMin}} e {{ndvi.periodMax}}. Na última, de {{ndvi.latestDate}}: {{ndvi.latestMean}}.</p>
+  {{/ndvi.latestDate}}
+  {{#ndmi.latestDate}}
+  <h3>NDMI - umidade da vegetação</h3>
+  <img class="chart" src="{{ndmi.chart}}" alt="Evolução do NDMI">
+  <p class="note">{{ndmi.count}} imagem(ns). Média do período {{ndmi.periodMean}}, entre {{ndmi.periodMin}} e {{ndmi.periodMax}}. Na última, de {{ndmi.latestDate}}: {{ndmi.latestMean}}.</p>
+  {{/ndmi.latestDate}}
+  {{#ndvi.areas}}{{#-first}}
+  <table class="grid">
+    <thead><tr><th>Área cadastrada no Satellite Hub</th><th class="r">Área (ha)</th><th class="r">Dentro da área analisada (ha)</th></tr></thead>
+    <tbody>
+  {{/-first}}
+      <tr><td>{{#farmName}}{{farmName}}{{/farmName}}{{^farmName}}id {{id}}{{/farmName}}{{#blockName}} / {{blockName}}{{/blockName}}{{#parcelName}} / {{parcelName}}{{/parcelName}}</td><td class="r">{{areaHa}}</td><td class="r">{{insideHa}}</td></tr>
+  {{#-last}}
+    </tbody>
+  </table>
+  {{#ndvi.truncated}}<p class="alert">Há mais de 50 áreas cadastradas aqui: a evolução usa as 50 maiores.</p>{{/ndvi.truncated}}
+  {{^ndvi.latestDate}}<p class="alert">A área está cadastrada no Satellite Hub, mas ainda não há imagem processada com pelo menos metade dela sem nuvem.</p>{{/ndvi.latestDate}}
+  <p class="note">A linha é a média das áreas da tabela em cada imagem, e a faixa vai do percentil 10 ao 90. Até 5 anos, conforme o que o Satellite Hub já processou. Só entram imagens com pelo menos metade da área sem nuvem.</p>
+  {{/-last}}{{/ndvi.areas}}
+  {{^ndvi.areas}}{{#ndvi.chart}}<p class="alert">Evolução não disponível: esta área não está cadastrada no Satellite Hub. Cadastre a fazenda, espere o processamento e gere o relatório de novo.</p>{{/ndvi.chart}}
+  {{^ndvi.chart}}<p class="alert">Evolução não consultada nesta execução: os dados do Satellite Hub não responderam.</p>{{/ndvi.chart}}{{/ndvi.areas}}
+</div>
+
+<div class="section">
+  <h2><span class="num">4</span> Imagem mais recente e índices de vegetação</h2>
   {{#image.found}}
   <table class="kv">
     <tr><th>Data da imagem</th><td><strong>{{image.acquiredDate}}</strong> (há {{image.daysAgo}} dia(s)), {{image.scene.platform}}</td></tr>
@@ -76,24 +105,56 @@
     <tr><th>Resolução</th><td>{{image.pixelSizeM}} m por pixel</td></tr>
   </table>
   <div class="map-block">
-    <img class="map index-map" src="{{image.trueColor}}" alt="Imagem em cor verdadeira">
+    <img class="map index-map" src="{{image.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
     <div class="legend">Sentinel-2 em cor verdadeira, {{image.acquiredDate}}</div>
   </div>
   {{#image.indices}}
   <div class="map-block">
     <h3>{{name}} - {{description}}</h3>
-    <img class="map index-map" src="{{image}}" alt="Mapa do {{name}}">
+    <img class="map index-map" src="{{image}}" alt="Mapa do {{name}}" style="width: 68mm;">
     <div class="legend-bar"><table>
       <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
       <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
     </table></div>
-    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}.</p>
+    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
   </div>
   {{/image.indices}}
-  <p class="note">É a imagem mais recente com poucas nuvens, e não a mais próxima da data-base.</p>
+  <p class="note">É a imagem mais recente com poucas nuvens sobre a área.</p>
   {{/image.found}}
   {{^image.found}}<p class="alert">Nenhuma imagem Sentinel-2 utilizável nesta execução.{{#image.message}} Detalhe: {{image.message}}.{{/image.message}}{{^image.message}} A busca de imagens não respondeu.{{/image.message}}</p>{{/image.found}}
 </div>
+
+{{#inputs.baseDate}}
+<div class="section">
+  <h2><span class="num">5</span> Imagem da data-base</h2>
+  {{#baseImage.found}}
+  <table class="kv">
+    <tr><th>Data da imagem</th><td><strong>{{baseImage.acquiredDate}}</strong>, {{baseImage.scene.platform}}</td></tr>
+    <tr><th>Nuvem sobre a área</th><td>{{baseImage.areaCloudPercent}}%; {{baseImage.coveragePercent}}% da área dentro da cena</td></tr>
+    <tr><th>Resolução</th><td>{{baseImage.pixelSizeM}} m por pixel</td></tr>
+  </table>
+  <div class="map-block">
+    <img class="map index-map" src="{{baseImage.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
+    <div class="legend">Sentinel-2 em cor verdadeira, {{baseImage.acquiredDate}}</div>
+  </div>
+  {{#baseImage.indices}}
+  <div class="map-block">
+    <h3>{{name}} - {{description}}</h3>
+    <img class="map index-map" src="{{image}}" alt="Mapa do {{name}}" style="width: 68mm;">
+    <div class="legend-bar"><table>
+      <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
+      <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
+    </table></div>
+    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
+  </div>
+  {{/baseImage.indices}}
+  <p class="note">É a última imagem com poucas nuvens até a data-base ({{inputs.baseDate}}), procurada nos 120 dias anteriores. Os histogramas têm a mesma escala dos da seção 4: dá para comparar as duas datas, lembrando que a época do ano também muda os índices.</p>
+  {{/baseImage.found}}
+  {{^baseImage.found}}<p class="alert">Nenhuma imagem Sentinel-2 utilizável nesta execução.{{#baseImage.message}} Detalhe: {{baseImage.message}}.{{/baseImage.message}}{{^baseImage.message}} A busca de imagens não respondeu.{{/baseImage.message}}</p>{{/baseImage.found}}
+</div>
+{{/inputs.baseDate}}
 
 <div class="section">
   <h2>Fontes e limitações</h2>
@@ -102,6 +163,7 @@
     <li>MapBiomas: não consultado nesta versão do relatório.</li>
     <li>CAR: feições declaradas no SICAR (car-agent-app) dos imóveis não cancelados que cortam a área. Informação autodeclaratória.</li>
     <li>Imagem: Sentinel-2 L2A (Copernicus/ESA), pelo catálogo Earth Search; índices com as fórmulas do Satellite Hub.</li>
-    <li>Não são analisados nesta versão: irrigação, imagens de datas passadas, histograma dos índices e uso por talhão.</li>
+    <li>Evolução dos índices: calculada pelo Satellite Hub com imagens Sentinel-2 L2A, só para as áreas cadastradas nele. O índice mostra o vigor ou a umidade da vegetação; não identifica a cultura nem comprova desmatamento.</li>
+    <li>Não são analisados nesta versão: irrigação e uso por talhão.</li>
   </ul>
 </div>

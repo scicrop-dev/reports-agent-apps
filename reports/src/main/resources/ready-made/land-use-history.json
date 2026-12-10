@@ -2,7 +2,7 @@
   "id": "land-use-history",
   "version": "1.0.0",
   "name": "Uso do solo e histórico (informado x Sentinel x CAR)",
-  "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar e a última imagem de satélite com os índices de vegetação.",
+  "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar, a evolução dos índices de vegetação das áreas cadastradas no Satellite Hub e a imagem de satélite mais recente e a da data-base, com mapa e histograma dos índices.",
   "category": "Monitoramento",
   "inputs": [
     { "name": "codImovel", "type": "string", "required": false, "label": "Código do imóvel no CAR (ou deixe em branco e informe o arquivo ou um dado GIS)" },
@@ -18,8 +18,11 @@
     "nodes": [
       { "id": "area", "block": "report-area" },
       { "id": "property", "block": "car-property", "optional": true },
+      { "id": "ndvi", "block": "sathub-index-series", "values": {"index": "ndvi", "days": 1830, "minInsidePercent": 50}, "optional": true },
+      { "id": "ndmi", "block": "sathub-index-series", "values": {"index": "ndmi", "days": 1830, "minInsidePercent": 50}, "optional": true },
       { "id": "landUse", "block": "skillslab-python", "values": {"workflow": "land-use-history", "timeoutSeconds": 60}, "optional": true },
-      { "id": "image", "block": "sathub-latest-image", "values": {"indices": "ndvi,ndmi"}, "optional": true }
+      { "id": "image", "block": "sathub-latest-image", "values": {"indices": "ndvi,ndmi", "sizePx": 500}, "optional": true },
+      { "id": "baseImage", "block": "sathub-latest-image", "values": {"indices": "ndvi,ndmi", "sizePx": 500, "onlyWithUntil": true}, "optional": true }
     ],
     "connections": [
       { "from": "inputs.codImovel", "to": "area.codImovel" },
@@ -32,7 +35,11 @@
       { "from": "area.geometry", "to": "landUse.geometry" },
       { "from": "inputs.baseDate", "to": "landUse.date" },
       { "from": "inputs.informedUse", "to": "landUse.text" },
-      { "from": "area.geometry", "to": "image.geometry" }
+      { "from": "area.geometry", "to": "image.geometry" },
+      { "from": "area.geometry", "to": "ndvi.geometry" },
+      { "from": "area.geometry", "to": "ndmi.geometry" },
+      { "from": "area.geometry", "to": "baseImage.geometry" },
+      { "from": "inputs.baseDate", "to": "baseImage.until" }
     ]
   },
   "templateHtmlFile": "land-use-history.html",

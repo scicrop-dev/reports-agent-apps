@@ -113,7 +113,7 @@ public final class GeoBlockContractStubs {
                                                 "quantityUnit", "Toneladas", "yieldKgHa", 6200.0, "valueThousandBrl", 669600.0, "shareOfHarvestedPercent", 27.6)),
                                 "count", 2, "totalHarvestedHa", 434800.0, "totalValueThousandBrl", 2998000.0, "truncated", false, "uf", "MT")),
                 stub("sathub-index-series", in -> indexSeries(bare)),
-                stub("sathub-latest-image", in -> latestImage(bare)),
+                stub("sathub-latest-image", in -> latestImage(bare || Boolean.TRUE.equals(in.get("onlyWithUntil")) && in.get("until") == null)),
                 stub("isgeosam-field-candidates", in -> fieldCandidates(bare)),
                 stub("cropcal-field-calendar", in -> cropCalendar(bare)),
                 stub("brgeo-zarc-risk", in -> zarc(bare)),
@@ -272,7 +272,8 @@ public final class GeoBlockContractStubs {
                     "image", tinyPng(0x2e7d32 + 0x101000 * i), "mean", mean, "min", -0.05, "max", 0.91, "stddev", 0.12,
                     "p10", Math.round((mean - 0.18) * 1e4) / 1e4, "p50", Math.round((mean + 0.02) * 1e4) / 1e4,
                     "p90", Math.round((mean + 0.14) * 1e4) / 1e4, "validPixels", 38211, "validPercent", 97.4,
-                    "rangeMin", "ndmi".equals(defs[i][0]) ? -1.0 : 0.0, "rangeMax", 1.0);
+                    "rangeMin", "ndmi".equals(defs[i][0]) ? -1.0 : 0.0, "rangeMax", 1.0,
+                    "histogram", tinyPng(0x2e7d32));
             item.put("legend", legend);
             indices.add(item);
         }

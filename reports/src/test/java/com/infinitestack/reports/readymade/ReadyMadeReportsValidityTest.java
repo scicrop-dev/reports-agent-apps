@@ -174,6 +174,19 @@ class ReadyMadeReportsValidityTest {
         assertFalse(noScript.contains("Nenhuma mudança"), noScript);
     }
 
+    /** A farm that is not registered in Satellite Hub gets a notice, not an empty chart. */
+    @Test
+    void landUseShowsTheEvolutionOnlyOfRegisteredAreas() throws Exception {
+        String registered = render("land-use-history", false, true, false, true);
+        assertTrue(registered.contains("Evolução do NDVI") && registered.contains("Fazenda Exemplo"), registered);
+        assertTrue(registered.contains("Histograma do NDVI"), registered);
+        assertFalse(registered.contains("não está cadastrada") || registered.contains("Imagem da data-base"), registered);
+
+        String missing = render("land-use-history", true, true, false, true);
+        assertTrue(missing.contains("não está cadastrada no Satellite Hub"), missing);
+        assertFalse(missing.contains("Evolução do NDVI") || missing.contains("não responderam"), missing);
+    }
+
     private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
         return render("car-perimeter-reconciliation", bare, withCar, withPolygon, withScript);
     }
