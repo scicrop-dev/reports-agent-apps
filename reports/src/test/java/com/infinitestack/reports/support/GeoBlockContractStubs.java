@@ -33,6 +33,7 @@ import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexAnomalyBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexCompareBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProgressBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
+import com.infinitestack.reports.blocks.brgeo.EnvironmentalOverlapsBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherDailyBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherRainfallBlockAccess;
 import com.infinitestack.reports.blocks.brweather.DailyBarChart;
@@ -65,6 +66,7 @@ public final class GeoBlockContractStubs {
 
     public static List<ReportBlock> all(boolean bare) {
         return List.of(
+                stub("area-environmental-overlaps", in -> overlaps(bare)),
                 stub("brgeo-municipalities", in -> bare
                         ? map("municipalities", List.of(), "count", 0, "main", null, "mainIbgeCode", null, "mainUf", null, "areaHa", 0.0, "edition", 2025)
                         : map("municipalities", List.of(
@@ -647,7 +649,7 @@ public final class GeoBlockContractStubs {
 
     /** The real definitions, so a stub can never drift from the Block it stands for. */
     public static final Map<String, BlockDefinition> REAL = Stream.of(
-                    new SkillsLabPythonBlock(null),
+                    new SkillsLabPythonBlock(null), new EnvironmentalOverlapsBlock(null),
                     new BrGeoMunicipalitiesBlock(null), new BrGeoBiomesBlock(null), new BrGeoEmbargoesBlock(null),
                     new BrGeoDeterAlertsBlock(null), new BrGeoProdesBlock(null), new BrGeoCropProductionBlock(null),
                     new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
@@ -662,6 +664,42 @@ public final class GeoBlockContractStubs {
                     new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null))
             .map(ReportBlock::definition)
             .collect(Collectors.toMap(BlockDefinition::id, d -> d));
+
+    /** Full: one indigenous land and one embargo with only a coordinate. Bare: nothing loaded, not monitored and no CAR. */
+    private static Map<String, Object> overlaps(boolean bare) {
+        List<Object> bases = bare
+                ? List.of(overlapBase("Terras indígenas", "FUNAI", "not_loaded", 0, 0.0), overlapBase("Unidades de conservação", "MMA (CNUC)", "partial", 0, 0.0),
+                        overlapBase("Alertas de desmatamento e degradação (DETER)", "INPE", "not_monitored", 0, 0.0),
+                        overlapBase("APP declarada", "SICAR", "no_property", 0, 0.0))
+                : List.of(overlapBase("Terras indígenas", "FUNAI", "loaded", 1, 12.5), overlapBase("Embargos ativos", "IBAMA", "loaded", 1, 0.0),
+                        overlapBase("Unidades de conservação", "MMA (CNUC)", "loaded", 0, 0.0));
+        Map<String, Object> rivers = map("status", bare ? "partial" : "loaded", "conclusive", !bare, "notLoaded", false, "partial", bare,
+                "notMonitored", false, "noProperty", false, "checkedAt", "2026-12-10", "hasRivers", !bare, "lengthKm", bare ? 0.0 : 4.2,
+                "items", bare ? List.of() : List.of(map("name", "Rio Exemplo", "lengthKm", 3.0, "segments", 2), map("name", null, "lengthKm", 1.2, "segments", 1)));
+        List<Object> checks = bare ? List.of() : List.of(
+                map("number", 1, "base", "TI", "baseName", "Terras indígenas", "name", "Terra Exemplo", "detail", "Declarada", "overlapHa", 12.5,
+                        "percent", 1.0, "lat", -12.5, "lon", -52.2),
+                map("number", 2, "base", "EMBARGO", "baseName", "Embargos ativos", "name", "Termo 123 E", "detail", null, "overlapHa", null,
+                        "percent", null, "lat", -12.6, "lon", -52.3));
+        List<Object> legend = bare ? List.of() : List.of(map("name", "Terras indígenas", "color", "#e0a100", "fill", true, "outline", false, "line", false));
+        return map("areaHa", 1248.97, "bases", bases, "rivers", rivers,
+                "sources", List.of(map("name", "Terras indígenas", "publisher", "FUNAI", "notLoaded", bare, "noProperty", false, "reference", bare ? null : "2026-12-10",
+                        "checkedAt", bare ? null : "2026-12-10")),
+                "loaded", map("embargoes", !bare, "prodes", !bare, "deter", !bare, "cropProduction", !bare, "cropProgress", !bare, "zarc", !bare, "soil", !bare),
+                "checks", checks, "checkCount", bare ? 0 : 14, "checksTruncated", !bare,
+                "nearby", bare ? List.of() : List.of(map("base", "TI", "baseName", "Terras indígenas", "name", "Terra Vizinha", "detail", "Em Estudo",
+                        "distanceKm", 3.4, "onlyPoint", true)),
+                "nearKm", 10.0, "restrictionsMap", PIXEL, "waterMap", PIXEL, "restrictionsLegend", legend, "waterLegend", legend);
+    }
+
+    private static final String PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    private static Map<String, Object> overlapBase(String name, String publisher, String status, int count, double ha) {
+        return map("code", name, "name", name, "publisher", publisher, "color", "#e0a100", "status", status, "conclusive", status.equals("loaded"),
+                "notLoaded", status.equals("not_loaded"), "partial", status.equals("partial"), "notMonitored", status.equals("not_monitored"),
+                "noProperty", status.equals("no_property"), "reference", null, "checkedAt", "2026-12-10", "count", count, "hasOverlap", count > 0,
+                "overlapHa", ha, "percent", 1.0);
+    }
 
     private static ReportBlock stub(String id, Function<Map<String, Object>, Map<String, Object>> outputs) {
         BlockDefinition definition = REAL.get(id);

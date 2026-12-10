@@ -187,6 +187,21 @@ class ReadyMadeReportsValidityTest {
         assertFalse(missing.contains("Evolução do NDVI") || missing.contains("não responderam"), missing);
     }
 
+    /** A base that was not loaded, or does not cover the area, is never reported as "not found". */
+    @Test
+    void overlapsTellNotConsultedFromNotFound() throws Exception {
+        String full = render("environmental-territorial-overlaps", false, true, false, false);
+        assertTrue(full.contains("Terra Exemplo") && full.contains("só coordenada") && full.contains("Rio Exemplo"), full);
+        assertTrue(full.contains("não encontrada") && full.contains("sem limite definido"), full);
+
+        String bare = render("environmental-territorial-overlaps", true, false, true, false);
+        assertTrue(bare.contains("base não carregada: não consultada") && bare.contains("nenhum CAR na área"), bare);
+        assertTrue(bare.contains("carregada em parte") && bare.contains("não monitora esta área"), bare);
+        assertFalse(bare.contains("não encontrada") || bare.contains("nenhum mapeado"), bare);
+        assertTrue(bare.contains("A base de embargos do IBAMA não está completa"), bare);
+        assertFalse(bare.contains("Nenhum termo de embargo") || bare.contains("O IBGE não publicou lavouras"), bare);
+    }
+
     private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
         return render("car-perimeter-reconciliation", bare, withCar, withPolygon, withScript);
     }

@@ -291,6 +291,7 @@ medem tudo em hectares geodésicos. Timeout de 30 s (consulta 25 s).
 | `brgeo-census-evidence` | `geometry`, `bufferM?` (500, máx. 5000), `edgeToleranceM?` (30) | `status` (`trajeto_interno`, `trajeto_de_borda`, `trajeto_proximo`, `trajeto_nao_encontrado`, `dados_indisponiveis`), `routeInside`, `routeEdge`, `routeNear`, `dataAvailable`, `insideKm`, `insideMPerHa`, `minDistanceM`, `routesCrossing`, `routesNear`, `cnefeInside`, `cnefeNearCount`, `cnefeNear[]` (até 20) `{distanceM, inside, locality, address, number, situation, municipalityIbge, lat, lon}`, `truncated`, `bufferM`, `edgeToleranceM`, `year` | `census2017_route`, `census2017_cnefe`, `ibge_municipality` |
 | `brgeo-crop-production-history` | `municipalityIbge` (number), `product`, `years?` (10), `chartVariable?` (`harvestedHa`) | `found`, `message`, `product`, `series[] {year, plantedHa, harvestedHa, quantity, unit, yieldKgHa, valueThousandBrl}`, `count`, `fromYear`, `toYear`, `unit`, `chart` (PNG data URI), `chartVariable`, `availableProducts`, `uf` | `ibge_pam_value`, `ibge_pam_product` (SIDRA 5457) |
 | `brgeo-crop-progress` | `uf` (sigla ou nome), `crop?`, `operation?` (`sowing`/`harvest`), `maxAgeDays?` (60) | `found`, `message`, `state`, `latestWeekEnd`, `items[] {crop, season, operation, operationLabel, weekEnd, pctDone, previousWeekPct, weekChangePoints, lastYearPct, avg5yPct, vsAvg5yPoints, series[] {weekEnd, pctDone}}`, `count`, `availableStates` | `conab_crop_progress` |
+| `area-environmental-overlaps` | `geometry`, `minOverlapHa?` (0,01), `nearKm?` (10, máx. 50) | `areaHa`, `bases[] {code, name, publisher, color, status, conclusive, notLoaded, partial, notMonitored, noProperty, reference, checkedAt, count, hasOverlap, overlapHa, percent}`, `rivers {status, conclusive, hasRivers, lengthKm, items[] {name, lengthKm, segments}...}`, `sources[] {name, publisher, notLoaded, noProperty, reference, checkedAt}`, `loaded {embargoes, prodes, deter, cropProduction, cropProgress, zarc, soil}` (para o template não ler o vazio dos outros Blocks como "nada encontrado"), `checks[] {number, base, baseName, name, detail, overlapHa, percent, lat, lon}`, `checkCount`, `checksTruncated`, `nearby[] {base, baseName, name, detail, distanceKm, onlyPoint}`, `nearKm`, `restrictionsMap`, `waterMap` (PNG data URI), `restrictionsLegend[]`, `waterLegend[]` | `funai_indigenous_land`, `funai_indigenous_land_study`, `incra_quilombola_territory`, `mma_conservation_unit`, `ana_river_segment`, `ibama_embargo`, `inpe_prodes_increment`, `inpe_deter_alert`, `ibge_biome`, `task`; do CAR: `feicao`, `imovel_versao`, `imovel_geometria`, `carga` |
 
 Regras de cada um:
 
@@ -358,6 +359,17 @@ Regras de cada um:
   o nome mais curto. Últimos `years` anos até o mais recente publicado para o produto no município.
   `-` (zero do IBGE) sai 0; `X`, `..`, `...` saem vazios. Valor em mil reais correntes. O gráfico
   (`YearBarChart`) é PNG de barras por ano da variável `chartVariable`.
+
+- **Sobreposições (`area-environmental-overlaps`).** Timeout de 60 s. Os hectares de uma base são a união dos
+  pedaços: dois registros no mesmo lugar contam uma vez. `status` diz se o zero vale: só `loaded`
+  (`conclusive`) significa "não encontrada". `not_loaded` e `partial` vêm da tabela de controle `task` (partições
+  com `loaded_version`); `not_monitored`, do `MonitoringCoverage`; `no_property`, da falta de CAR na área, só quando os
+  imóveis do CAR estão carregados para todas as UFs dela (sem isso, `not_loaded` ou `partial`). Camada
+  do CAR só é `loaded` com carga concluída para a UF dos imóveis. Embargos: só os ativos, inclusive os que só têm
+  coordenada (`overlapHa` nulo). PRODES: de 2009 em diante, sem `prodes_legal_amz`. APP, Reserva Legal e
+  hidrografia: de todos os imóveis vigentes não cancelados que cortam a área. `checks` traz os 10 maiores por base,
+  sem o CAR. Rios são linhas: têm km, não ha; `Linha de Costa` fica de fora. Terra indígena em estudo só
+  tem ponto: entra em `nearby` com `onlyPoint`, nunca como sobreposição.
 
 **Verificado no banco de dev (2026-10-26)** com `AC-1200302-7ECA40E36E154380BC739F9CB7E33DE0`
 (IRU, 34.836 ha, Feijó/AC, encadeado a partir de `car-property-geometry`): 99,79% em Feijó e 0,21%
