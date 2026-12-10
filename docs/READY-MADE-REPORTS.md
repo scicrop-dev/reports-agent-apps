@@ -114,6 +114,7 @@ alterado a cópia, o diff mostra o que ele perderia; um merge automático fica f
 | 14 | `area-car-properties` | Imóveis do CAR na área | polígono, GIS **ou** CAR, `limit?` | `report-area`, `car-in-area`, `brgeo-municipalities`, `brgeo-biomes`, `brgeo-embargoes`, `car-data-reference` (opcional) | **1.0.0** |
 | 15 | `area-crop-calendar` | Calendário da safra do talhão (Sentinel-2 + Sentinel-1) | polígono, GIS **ou** CAR (um talhão), `from?`, `to?` | `report-area`, `car-property` (opcional), `cropcal-field-calendar` | **1.0.0**. Roda o is-crop-calendar no Skills Lab |
 | 16 | `car-perimeter-reconciliation` | Conciliação de perímetros (CAR x arquivo do cliente) | CAR, polígono ou GIS do cliente, **ou CAR e um deles**, `farmName?`, `baseDate?`, `skillsLabProject?` | `car-property`, `car-property-geometry`, `report-area`, `brgeo-municipalities`, `car-data-reference`, `car-in-area`, `car-property-map`, `skillslab-python` (todos opcionais) | **1.0.0**. Roda o perimeter-reconciliation no Skills Lab |
+| 17 | `land-use-history` | Uso do solo e histórico (informado x Sentinel x CAR) | polígono, GIS **ou** CAR, `farmName?`, `baseDate?`, `informedUse?`, `skillsLabProject?` | `report-area`, `car-property`, `skillslab-python`, `sathub-latest-image` (os três últimos opcionais) | **1.0.0**. Roda o land-use-history no Skills Lab |
 
 Os prontos 2 a 16 usam o CSS comum `report-base.css` (o 1 mantém o seu). Um pronto só roda quando
 **todos** os seus Blocks estão utilizáveis, inclusive os opcionais. Por isso os prontos só do CAR (1)
@@ -360,7 +361,17 @@ com os trechos numerados, imóveis do CAR no perímetro do cliente e fontes. O m
 `skillslab-python`; `skillsLabProject` é o id do projeto onde ele está. Se o script não responder ou o
 arquivo não puder ser lido, o relatório diz "Comparação não realizada", e não que não há divergência.
 
-### 5.17 Ideias (não decididas)
+### 5.17 Uso do solo e histórico (`land-use-history`, 1.0.0)
+
+Compara o uso informado pelo cliente (`informedUse`, ex.: `lavoura=500; pastagem=1.200`), o mapa anual do
+Sentinel-2 e o declarado no CAR. Traz a evolução desde 2017, os mapas do primeiro e do último ano, as mudanças
+a verificar e a última imagem com NDVI e NDMI. O uso do solo vem do script `land-use-history` (repo
+`infinitestack-agent-scripts`), pelo `skillslab-python`; sem ele, o relatório diz que o uso não foi analisado.
+O mapa é o 10m Annual Land Use Land Cover (CC BY 4.0), que não separa mata nativa de silvicultura, nem pastagem
+de campo nativo. O MapBiomas não é consultado: em 09/12/2026 o download público estava suspenso, e o acesso era
+só pelo Google Earth Engine.
+
+### 5.18 Ideias (não decididas)
 
 Possibilidades levantadas para conversar com o produto. **Nenhuma está decidida nem priorizada.**
 

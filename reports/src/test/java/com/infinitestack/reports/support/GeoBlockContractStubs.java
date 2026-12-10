@@ -140,7 +140,7 @@ public final class GeoBlockContractStubs {
             // like the script: nothing to compare without the client's perimeter, and the CAR is found when not given
             Map<String, Object> result = inputs.get("geometry") == null ? null
                     : new ObjectMapper().readValue(in, new TypeReference<LinkedHashMap<String, Object>>() {});
-            if (result != null) result.put("autoCar", inputs.get("text") == null);
+            if (result != null && result.containsKey("autoCar")) result.put("autoCar", inputs.get("text") == null);
             return map("result", result, "hasResult", result != null, "status", "SUCCESS",
                     "triggerId", "sample", "log", "", "durationSeconds", 3.2);
         } catch (IOException e) {

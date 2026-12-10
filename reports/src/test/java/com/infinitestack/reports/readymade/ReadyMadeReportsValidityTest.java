@@ -161,10 +161,27 @@ class ReadyMadeReportsValidityTest {
         assertTrue(reconciliation(false, false, false, true).contains("Informe o código do CAR"), "nothing given");
     }
 
+    /** Without the script, the land use report says it was not analysed, never that nothing changed. */
+    @Test
+    void landUseSaysWhenItWasNotAnalysed() throws Exception {
+        String full = render("land-use-history", false, true, false, true);
+        assertTrue(full.contains("Quadro de uso do solo") && full.contains("Mudanças a verificar"), full);
+        assertTrue(full.contains("MapBiomas: base não consultada"), full);
+        assertFalse(full.contains("Uso do solo não analisado"), full);
+
+        String noScript = render("land-use-history", false, true, false, false);
+        assertTrue(noScript.contains("Uso do solo não analisado"), noScript);
+        assertFalse(noScript.contains("Nenhuma mudança"), noScript);
+    }
+
     private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
+        return render("car-perimeter-reconciliation", bare, withCar, withPolygon, withScript);
+    }
+
+    private String render(String id, boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
         List<ReportBlock> blocks = new ArrayList<>(CarBlockContractStubs.all(bare));
         blocks.addAll(GeoBlockContractStubs.all(bare));
-        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals("car-perimeter-reconciliation")).findFirst().orElseThrow();
+        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
         Map<String, Object> values = new HashMap<>();
         for (InputDefinition input : report.inputs()) {
             boolean filled = switch (input.name()) {

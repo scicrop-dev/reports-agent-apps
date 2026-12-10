@@ -1,0 +1,41 @@
+{
+  "id": "land-use-history",
+  "version": "1.0.0",
+  "name": "Uso do solo e histórico (informado x Sentinel x CAR)",
+  "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar e a última imagem de satélite com os índices de vegetação.",
+  "category": "Monitoramento",
+  "inputs": [
+    { "name": "codImovel", "type": "string", "required": false, "label": "Código do imóvel no CAR (ou deixe em branco e informe o arquivo ou um dado GIS)" },
+    { "name": "area", "type": "geometry", "required": false, "label": "Arquivo do cliente (KMZ, KML ou GeoJSON), no lugar do código CAR" },
+    { "name": "gisDataset", "type": "string", "required": false, "picker": "gis-dataset", "label": "Ou um dado GIS do Data Library (conjunto)" },
+    { "name": "gisFeature", "type": "number", "required": false, "picker": "gis-feature", "label": "Feição do dado GIS (opcional; padrão todos os polígonos)" },
+    { "name": "farmName", "type": "string", "required": false, "label": "Nome da fazenda (opcional)" },
+    { "name": "baseDate", "type": "date", "required": false, "label": "Data-base da avaliação (opcional)" },
+    { "name": "informedUse", "type": "string", "required": false, "label": "Uso informado pelo cliente em ha, ex.: lavoura=500; pastagem=1.200; vegetação nativa=300 (opcional)" },
+    { "name": "skillsLabProject", "type": "string", "required": false, "label": "Id do projeto do Skills Lab com o workflow land-use-history (sem ele, o relatório sai sem o uso do solo)" }
+  ],
+  "flow": {
+    "nodes": [
+      { "id": "area", "block": "report-area" },
+      { "id": "property", "block": "car-property", "optional": true },
+      { "id": "landUse", "block": "skillslab-python", "values": {"workflow": "land-use-history", "timeoutSeconds": 60}, "optional": true },
+      { "id": "image", "block": "sathub-latest-image", "values": {"indices": "ndvi,ndmi"}, "optional": true }
+    ],
+    "connections": [
+      { "from": "inputs.codImovel", "to": "area.codImovel" },
+      { "from": "inputs.area", "to": "area.geometry" },
+      { "from": "inputs.farmName", "to": "area.name" },
+      { "from": "inputs.gisDataset", "to": "area.gisDataset" },
+      { "from": "inputs.gisFeature", "to": "area.gisFeature" },
+      { "from": "area.codImovel", "to": "property.codImovel" },
+      { "from": "inputs.skillsLabProject", "to": "landUse.projectId" },
+      { "from": "area.geometry", "to": "landUse.geometry" },
+      { "from": "inputs.baseDate", "to": "landUse.date" },
+      { "from": "inputs.informedUse", "to": "landUse.text" },
+      { "from": "area.geometry", "to": "image.geometry" }
+    ]
+  },
+  "templateHtmlFile": "land-use-history.html",
+  "templateCssFile": "report-base.css",
+  "page": { "size": "A4", "orientation": "portrait", "marginMm": 18 }
+}
