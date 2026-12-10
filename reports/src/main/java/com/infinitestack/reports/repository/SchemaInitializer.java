@@ -107,6 +107,11 @@ public class SchemaInitializer {
         """
         ALTER TABLE %1$s.reports_execution ADD COLUMN IF NOT EXISTS rerun_of BIGINT
         """,
+        // The executions whose pending sections the app still has to complete.
+        """
+        CREATE INDEX IF NOT EXISTS idx_reports_execution_waiting
+            ON %1$s.reports_execution (created_at) WHERE status = 'WAITING'
+        """,
         // A report copied from a ready-made report remembers which one, and its version at the copy.
         """
         ALTER TABLE %1$s.reports_report ADD COLUMN IF NOT EXISTS ready_made_id VARCHAR(100)

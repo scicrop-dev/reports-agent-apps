@@ -58,7 +58,7 @@ public class EarthSearchClient implements SceneSearch {
     }
 
     @Override
-    public List<SceneItem> search(double[] bboxLonLat, LocalDate since, double maxCloud, int limit) throws IOException {
+    public List<SceneItem> search(double[] bboxLonLat, LocalDate since, LocalDate until, double maxCloud, int limit) throws IOException {
         if (bboxLonLat == null || bboxLonLat.length != 4) {
             throw new IllegalArgumentException("bbox must be {minLon, minLat, maxLon, maxLat}");
         }
@@ -66,18 +66,20 @@ public class EarthSearchClient implements SceneSearch {
                 .timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/geo+json, application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody(bboxLonLat, since, maxCloud, limit)))
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody(bboxLonLat, since, until, maxCloud, limit)))
                 .build();
         return parse(send(request));
     }
 
-    /** The search body; datetime is open-ended from {@code since}. */
-    static String requestBody(double[] bbox, LocalDate since, double maxCloud, int limit) {
+    /** The search body; datetime is open-ended on the side that is null. */
+    static String requestBody(double[] bbox, LocalDate since, LocalDate until, double maxCloud, int limit) {
         ObjectNode body = JSON.createObjectNode();
         body.putArray("collections").add(COLLECTION);
         ArrayNode b = body.putArray("bbox");
         for (double v : bbox) b.add(v);
-        if (since != null) body.put("datetime", since + "T00:00:00Z/..");
+        if (since != null || until != null) {
+            body.put("datetime", (since == null ? ".." : since + "T00:00:00Z") + "/" + (until == null ? ".." : until + "T23:59:59Z"));
+        }
         body.put("limit", Math.max(1, limit));
         body.putArray("sortby").addObject().put("field", "properties.datetime").put("direction", "desc");
         body.putObject("query").putObject("eo:cloud_cover").put("lt", maxCloud);

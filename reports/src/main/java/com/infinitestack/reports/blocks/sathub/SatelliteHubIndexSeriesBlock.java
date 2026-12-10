@@ -51,7 +51,7 @@ public class SatelliteHubIndexSeriesBlock implements ReportBlock {
     public BlockDefinition definition() {
         return new BlockDefinition("sathub-index-series", "Vegetation index series (Satellite Hub)",
                 "Vegetation index time series (Sentinel-2, Landsat or Sentinel-1) computed by Satellite Hub for the fields in an area, with a chart",
-                "1.1.0",
+                "1.2.0",
                 List.of(
                         BlockPort.optional("geometry", DataType.GEOMETRY,
                                 "area whose Satellite Hub fields are combined; connect car-property-geometry.geometry"),
@@ -62,7 +62,10 @@ public class SatelliteHubIndexSeriesBlock implements ReportBlock {
                         BlockPort.optional("from", DataType.DATE, "first day of the series; when given, 'days' is ignored"),
                         BlockPort.optional("to", DataType.DATE, "last day of the series; default up to the latest image"),
                         BlockPort.optional("minValidPercent", DataType.NUMBER,
-                                "drop images with less than this % of valid (cloud-free) area; default 50")),
+                                "drop images with less than this % of valid (cloud-free) area; default 50"),
+                        BlockPort.optional("minInsidePercent", DataType.NUMBER,
+                                "with a geometry, use only the Satellite Hub areas with at least this % of their own area inside it; "
+                                        + "default 0 (any that touches). Keeps a neighbour that only shares a border out of the series")),
                 List.of(
                         BlockPort.required("index", DataType.OBJECT,
                                 "{slug, name, description, collection, collectionName, enabled}: collection is the Satellite Hub id (sentinel-2-l2a, landsat-c2-l2, sentinel-1-rtc)"),

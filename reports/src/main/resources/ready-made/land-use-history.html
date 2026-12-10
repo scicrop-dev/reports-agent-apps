@@ -1,0 +1,172 @@
+<div class="running-header">
+  <span class="rh-title">Uso do solo e histórico</span>
+  <span class="rh-code">{{area.label}}</span>
+</div>
+
+<div class="cover">
+  <div class="cover-kicker">Ficha geoespacial do imóvel rural</div>
+  <h1>{{#inputs.farmName}}{{inputs.farmName}}{{/inputs.farmName}}{{^inputs.farmName}}Uso do solo e histórico{{/inputs.farmName}}</h1>
+  <p class="cover-sub">{{#property.codImovel}}{{property.municipality}} / {{property.uf}}{{/property.codImovel}}{{^property.codImovel}}ponto de referência {{area.centroidLat}}, {{area.centroidLon}}{{/property.codImovel}}</p>
+  <table class="meta">
+    <tr><th>Área analisada</th><td>{{#area.isCar}}imóvel do CAR <span class="code">{{area.codImovel}}</span>{{/area.isCar}}{{^area.isCar}}{{#area.isGis}}dado GIS <strong>{{area.gisDatasetName}}</strong>{{/area.isGis}}{{^area.isGis}}perímetro do cliente, informado na geração{{/area.isGis}}{{/area.isCar}}, {{area.areaHa}} ha</td></tr>
+    <tr><th>Data-base da avaliação</th><td>{{#inputs.baseDate}}{{inputs.baseDate}}{{/inputs.baseDate}}{{^inputs.baseDate}}não informada{{/inputs.baseDate}}</td></tr>
+    <tr><th>Emitido em</th><td>{{report.generatedAt}}</td></tr>
+    <tr><th>Execução</th><td>{{#report.executionId}}nº {{report.executionId}} (versão {{report.version}} do relatório){{/report.executionId}}{{^report.executionId}}Prévia, não registrada no histórico{{/report.executionId}}</td></tr>
+  </table>
+  <p class="note">Documento de apoio à caracterização e à vistoria: não estima valor nem conclui sobre regularidade fundiária ou ambiental.</p>
+  {{#hub.pending}}<p class="alert">Relatório parcial: a evolução dos índices de vegetação (seção 3) ainda está em processamento.</p>{{/hub.pending}}
+</div>
+
+<div class="section">
+  <h2><span class="num">1</span> Quadro de uso do solo</h2>
+  {{#landUse.hasResult}}
+  {{#landUse.result.yearDiffers}}<p class="alert">Não há mapa para {{landUse.result.baseYear}}, o ano da data-base. O quadro usa o mais próximo, de {{landUse.result.year}}: mudanças entre os dois anos não aparecem.</p>{{/landUse.result.yearDiffers}}
+  {{#landUse.result.notUnderstood}}<p class="alert">Parte do uso informado não foi entendida e ficou fora do quadro: {{landUse.result.notUnderstood}}.</p>{{/landUse.result.notUnderstood}}
+  <table class="grid">
+    <thead><tr><th>Classe</th><th class="r">Informado (ha)</th><th class="r">Sentinel {{landUse.result.year}} (ha)</th><th class="r">Informado menos Sentinel (ha)</th><th class="r">CAR declarado (ha)</th></tr></thead>
+    <tbody>
+      {{#landUse.result.rows}}<tr><td>{{#total}}<strong>{{label}}</strong>{{/total}}{{^total}}{{label}}{{/total}}</td><td class="r">{{#hasInformed}}{{informedHa}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{sentinelHa}}</td><td class="r">{{#hasInformed}}{{differenceHa}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{#hasCar}}{{carHa}}{{/hasCar}}{{^hasCar}}-{{/hasCar}}</td></tr>
+      {{/landUse.result.rows}}
+    </tbody>
+  </table>
+  {{^landUse.result.hasInformed}}<p class="note">O uso do solo do cliente não foi informado nesta execução.</p>{{/landUse.result.hasInformed}}
+  {{^landUse.result.carRead}}<p class="alert">As camadas do CAR não foram consultadas: base indisponível. Isto não significa ausência de declaração.</p>{{/landUse.result.carRead}}
+  {{#landUse.result.carRead}}{{^landUse.result.hasCar}}<p class="note">Nenhuma feição de uso do solo do CAR foi encontrada nesta área, na base consultada.</p>{{/landUse.result.hasCar}}{{/landUse.result.carRead}}
+  <p class="note"><strong>MapBiomas: base não consultada nesta versão.</strong></p>
+  <p class="note">"-" indica dado não informado ou não encontrado, e não área zero. O mapa do Sentinel não separa mata nativa de silvicultura, nem pastagem de campo nativo. No CAR, a vegetação nativa está na linha de vegetação arbórea (pode incluir campo nativo), e a área consolidada e o pousio, que não separam lavoura de pastagem, na linha somada.</p>
+  {{/landUse.hasResult}}
+  {{^landUse.hasResult}}<p class="alert">Uso do solo não analisado nesta execução: o script não foi configurado ou não respondeu. Isto não significa ausência de mudança ou de divergência.</p>{{/landUse.hasResult}}
+</div>
+
+{{#landUse.hasResult}}
+<div class="section">
+  <h2><span class="num">2</span> Evolução de {{landUse.result.firstYear}} a {{landUse.result.lastYear}}</h2>
+  <div class="map-block">
+    <img class="map" src="{{landUse.result.chart}}" alt="Uso do solo por ano, em % da área">
+    <div class="legend">{{#landUse.result.legend}}<span class="legend-item"><span class="swatch" style="background-color: {{color}};"></span> {{label}}</span> {{/landUse.result.legend}}</div>
+  </div>
+  <table class="grid">
+    <thead><tr><th>Área (ha)</th>{{#landUse.result.legend}}<th class="r">{{label}}</th>{{/landUse.result.legend}}</tr></thead>
+    <tbody>{{#landUse.result.years}}<tr><td>{{year}}</td>{{#groups}}<td class="r">{{areaHa}}</td>{{/groups}}</tr>{{/landUse.result.years}}</tbody>
+  </table>
+  <div class="map-block">
+    <table style="width: 100%;"><tr>
+      <td style="width: 50%; text-align: center; border: none;"><strong>{{landUse.result.firstYear}}</strong><br><img src="{{landUse.result.firstMap}}" alt="Uso do solo no primeiro ano" style="width: 78mm;"></td>
+      <td style="width: 50%; text-align: center; border: none;"><strong>{{landUse.result.lastYear}}</strong><br><img src="{{landUse.result.lastMap}}" alt="Uso do solo no último ano" style="width: 78mm;"></td>
+    </tr></table>
+    <div class="legend">{{#landUse.result.legend}}<span class="legend-item"><span class="swatch" style="background-color: {{color}};"></span> {{label}}</span> {{/landUse.result.legend}}</div>
+  </div>
+  <h3>Mudanças a verificar</h3>
+  {{#landUse.result.hasChanges}}
+  <table class="grid">
+    <thead><tr><th>Em {{landUse.result.firstYear}}</th><th>Em {{landUse.result.lastYear}}</th><th class="r">Área (ha)</th><th class="r">% da área</th></tr></thead>
+    <tbody>{{#landUse.result.changes}}<tr><td>{{from}}</td><td>{{to}}</td><td class="r">{{areaHa}}</td><td class="r">{{percent}}</td></tr>{{/landUse.result.changes}}</tbody>
+  </table>
+  {{/landUse.result.hasChanges}}
+  {{^landUse.result.hasChanges}}<p>Nenhuma mudança a partir de {{landUse.result.minChangeHa}} ha entre os dois anos, neste mapa.</p>{{/landUse.result.hasChanges}}
+  <p class="note">São listadas até 10 mudanças, a partir de {{landUse.result.minChangeHa}} ha somados. Mudanças pequenas podem ser erro de classificação. Uma mudança de vegetação arbórea para outro uso não prova desmatamento irregular: confirme na imagem, com o cliente e na vistoria.</p>
+</div>
+{{/landUse.hasResult}}
+
+<div class="section">
+  <h2><span class="num">3</span> Evolução dos índices de vegetação</h2>
+  {{#hub.pending}}<p class="alert">Em processamento no Satellite Hub. Pode levar de minutos a algumas horas. Esta seção se completa sozinha: abra de novo esta execução mais tarde.</p>{{/hub.pending}}
+  {{#hub.failed}}<p class="alert">O Satellite Hub não processou esta área{{#hub.message}}: {{hub.message}}{{/hub.message}}.</p>{{/hub.failed}}
+  {{#ndvi.latestDate}}
+  <h3>NDVI - vigor da vegetação</h3>
+  <img class="chart" src="{{ndvi.chart}}" alt="Evolução do NDVI">
+  <p class="note">{{ndvi.count}} imagem(ns). Média do período {{ndvi.periodMean}}, entre {{ndvi.periodMin}} e {{ndvi.periodMax}}. Na última, de {{ndvi.latestDate}}: {{ndvi.latestMean}}.</p>
+  {{/ndvi.latestDate}}
+  {{#ndmi.latestDate}}
+  <h3>NDMI - umidade da vegetação</h3>
+  <img class="chart" src="{{ndmi.chart}}" alt="Evolução do NDMI">
+  <p class="note">{{ndmi.count}} imagem(ns). Média do período {{ndmi.periodMean}}, entre {{ndmi.periodMin}} e {{ndmi.periodMax}}. Na última, de {{ndmi.latestDate}}: {{ndmi.latestMean}}.</p>
+  {{/ndmi.latestDate}}
+  {{#ndvi.areas}}{{#-first}}
+  <table class="grid">
+    <thead><tr><th>Área cadastrada no Satellite Hub</th><th class="r">Área (ha)</th><th class="r">Dentro da área analisada (ha)</th></tr></thead>
+    <tbody>
+  {{/-first}}
+      <tr><td>{{#farmName}}{{farmName}}{{/farmName}}{{^farmName}}id {{id}}{{/farmName}}{{#blockName}} / {{blockName}}{{/blockName}}{{#parcelName}} / {{parcelName}}{{/parcelName}}</td><td class="r">{{areaHa}}</td><td class="r">{{insideHa}}</td></tr>
+  {{#-last}}
+    </tbody>
+  </table>
+  {{#ndvi.truncated}}<p class="alert">Há mais de 50 áreas cadastradas aqui: a evolução usa as 50 maiores.</p>{{/ndvi.truncated}}
+  {{^ndvi.latestDate}}{{^hub.pending}}<p class="alert">A área está cadastrada no Satellite Hub, mas ainda não há imagem processada com pelo menos metade dela sem nuvem.</p>{{/hub.pending}}{{/ndvi.latestDate}}
+  <p class="note">A linha é a média das áreas da tabela em cada imagem, e a faixa vai do percentil 10 ao 90. Até 5 anos, conforme o que o Satellite Hub já processou. Só entram imagens com pelo menos metade da área sem nuvem.</p>
+  {{/-last}}{{/ndvi.areas}}
+  {{^ndvi.areas}}{{#ndvi.chart}}{{#hub.preview}}<p class="alert">A prévia não pede o processamento da área. Gere o relatório (Execute) para o Satellite Hub processar a evolução.</p>{{/hub.preview}}{{/ndvi.chart}}
+  {{^ndvi.chart}}<p class="alert">Evolução não consultada nesta execução: os dados do Satellite Hub não responderam.</p>{{/ndvi.chart}}{{/ndvi.areas}}
+</div>
+
+<div class="section">
+  <h2><span class="num">4</span> Imagem mais recente e índices de vegetação</h2>
+  {{#image.found}}
+  <table class="kv">
+    <tr><th>Data da imagem</th><td><strong>{{image.acquiredDate}}</strong> (há {{image.daysAgo}} dia(s)), {{image.scene.platform}}</td></tr>
+    <tr><th>Nuvem sobre a área</th><td>{{image.areaCloudPercent}}%; {{image.coveragePercent}}% da área dentro da cena</td></tr>
+    <tr><th>Resolução</th><td>{{image.pixelSizeM}} m por pixel</td></tr>
+  </table>
+  <div class="map-block">
+    <img class="map index-map" src="{{image.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
+    <div class="legend">Sentinel-2 em cor verdadeira, {{image.acquiredDate}}</div>
+  </div>
+  {{#image.indices}}
+  <div class="map-block">
+    <h3>{{name}} - {{description}}</h3>
+    <img class="map index-map" src="{{image}}" alt="Mapa do {{name}}" style="width: 68mm;">
+    <div class="legend-bar"><table>
+      <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
+      <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
+    </table></div>
+    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
+  </div>
+  {{/image.indices}}
+  <p class="note">É a imagem mais recente com poucas nuvens sobre a área.</p>
+  {{/image.found}}
+  {{^image.found}}<p class="alert">Nenhuma imagem Sentinel-2 utilizável nesta execução.{{#image.message}} Detalhe: {{image.message}}.{{/image.message}}{{^image.message}} A busca de imagens não respondeu.{{/image.message}}</p>{{/image.found}}
+</div>
+
+{{#inputs.baseDate}}
+<div class="section">
+  <h2><span class="num">5</span> Imagem da data-base</h2>
+  {{#baseImage.found}}
+  <table class="kv">
+    <tr><th>Data da imagem</th><td><strong>{{baseImage.acquiredDate}}</strong>, {{baseImage.scene.platform}}</td></tr>
+    <tr><th>Nuvem sobre a área</th><td>{{baseImage.areaCloudPercent}}%; {{baseImage.coveragePercent}}% da área dentro da cena</td></tr>
+    <tr><th>Resolução</th><td>{{baseImage.pixelSizeM}} m por pixel</td></tr>
+  </table>
+  <div class="map-block">
+    <img class="map index-map" src="{{baseImage.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
+    <div class="legend">Sentinel-2 em cor verdadeira, {{baseImage.acquiredDate}}</div>
+  </div>
+  {{#baseImage.indices}}
+  <div class="map-block">
+    <h3>{{name}} - {{description}}</h3>
+    <img class="map index-map" src="{{image}}" alt="Mapa do {{name}}" style="width: 68mm;">
+    <div class="legend-bar"><table>
+      <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
+      <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
+    </table></div>
+    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
+  </div>
+  {{/baseImage.indices}}
+  <p class="note">É a última imagem com poucas nuvens até a data-base ({{inputs.baseDate}}), procurada nos 120 dias anteriores. Os histogramas têm a mesma escala dos da seção 4: dá para comparar as duas datas, lembrando que a época do ano também muda os índices.</p>
+  {{/baseImage.found}}
+  {{^baseImage.found}}<p class="alert">Nenhuma imagem Sentinel-2 utilizável nesta execução.{{#baseImage.message}} Detalhe: {{baseImage.message}}.{{/baseImage.message}}{{^baseImage.message}} A busca de imagens não respondeu.{{/baseImage.message}}</p>{{/baseImage.found}}
+</div>
+{{/inputs.baseDate}}
+
+<div class="section">
+  <h2>Fontes e limitações</h2>
+  <ul class="sources">
+    <li>Uso do solo: 10m Annual Land Use Land Cover (Impact Observatory, Microsoft e Esri), feito com imagens Sentinel-2, 10 m, licença CC BY 4.0, consultado em {{report.generatedAt}} em registry.opendata.aws/io-lulc. Acerto médio global acima de 75%, segundo o produtor; não há medida específica para esta área.</li>
+    <li>MapBiomas: não consultado nesta versão do relatório.</li>
+    <li>CAR: feições declaradas no SICAR (car-agent-app) dos imóveis não cancelados que cortam a área. Informação autodeclaratória.</li>
+    <li>Imagem: Sentinel-2 L2A (Copernicus/ESA), pelo catálogo Earth Search; índices com as fórmulas do Satellite Hub.</li>
+    <li>Evolução dos índices: calculada pelo Satellite Hub com imagens Sentinel-2 L2A. Área que ainda não estava nele é processada a pedido deste relatório, com os últimos 12 meses. O índice mostra o vigor ou a umidade da vegetação; não identifica a cultura nem comprova desmatamento.</li>
+    <li>Não são analisados nesta versão: irrigação e uso por talhão.</li>
+  </ul>
+</div>

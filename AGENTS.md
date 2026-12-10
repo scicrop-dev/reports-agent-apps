@@ -55,6 +55,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   pool somente leitura, e `docs()` com a documentação que o editor mostra).
   Os Blocks de `src/test/.../support/TestBlocks` são só de teste e não entram no `.ispz`.
 - Integrações com outros apps (Satellite Hub, scripts Python do Skills Lab): [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+- **Execução que espera (`WAITING`):** um Block cujo dado é preparado por outro app implementa `pending(outputs)`;
+  `service/WaitingExecutions` retoma a execução a cada `reports.waiting.poll-ms` (`REPORTS_WAITING_POLL_MS`, 60 s).
+  Hoje só o `sathub-area-request`, que chama o Satellite Hub pela porta plugin-a-plugin (INTEGRATIONS.md §1.3).
 - **Skills Lab:** o Block `skillslab-python` roda um script Python do Skills Lab por um workflow do
   projeto, pela porta interna `/api/extensions/internal/workflows` do back (infinitestack-back#1280,
   `HostWorkflowClient`). Cada workflow precisa estar liberado para o app em
@@ -107,6 +110,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   `areaName`, `gisDataset` com `"picker": "gis-dataset"` e `gisFeature` com `"picker": "gis-feature"`), ligue os Blocks do CAR em `area.codImovel` e marque-os `"optional": true`; seções do CAR
   no template ficam em `{{#area.isCar}}`. Nó opcional é pulado sem input e não derruba a execução se
   falhar (outputs nulos); use isso para fontes de rede ou dado recente (ARCHITECTURE §47.5.1).
+- **Arquivo num input `geometry`:** todo input desse tipo ganha, no formulário de execução, um botão de arquivo
+  KMZ, KML ou GeoJSON (`static/app/geo-file.js`, sem biblioteca). O arquivo é lido no navegador e vira GeoJSON no
+  campo; o servidor só recebe o GeoJSON.
 - Template novo além de `isp-index`/`isp-status` não existe: a UI é uma página só, com JS em
   `static/app/*.js` e CodeMirror 5.65.16 vendorado em `static/vendor/codemirror/`. O editor visual de Flow
   é `static/app/flow-graph.js` (DOM + SVG, sem biblioteca; ARCHITECTURE §47.7). As alturas das linhas
