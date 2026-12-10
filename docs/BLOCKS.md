@@ -483,6 +483,12 @@ do Satellite Hub em modo período.
 |---|---|---|
 | `indexEnabled` | boolean | o índice está habilitado no Satellite Hub |
 
+### `sathub-index-series` — mudança na 1.2.0
+
+| Input novo | Tipo | |
+|---|---|---|
+| `minInsidePercent` | number, opcional | com `geometry`, usa só as áreas do Satellite Hub com pelo menos esse % da própria área dentro dela; default 0 (qualquer uma que toque, como antes). Evita que uma fazenda vizinha, que só encosta na divisa, entre na série |
+
 ### `sathub-index-compare` — Comparação de índices entre satélites
 
 Séries de vários índices da mesma área lado a lado, em geral um por satélite (Sentinel-2, Landsat 8/9,
@@ -564,6 +570,8 @@ cria). O Block as lê por `to_jsonb(linha) ->> 'display_min'` (nulas se a coluna
 faixa padrão) e elas saíram do `DataRequirement`: o Block aparece também numa instância onde só os
 scripts rodaram.
 
+**1.1.0:** `until` (imagem de uma data passada), `onlyWithUntil` e o `histogram` de cada índice.
+
 O Satellite Hub só processa as áreas cadastradas nele, em agenda, e guarda estatísticas, não
 imagens. Este Block vai **à mesma fonte que o Satellite Hub usa** (STAC Earth Search da Element 84 +
 COGs Sentinel-2 L2A na AWS), lê só a janela da área e calcula os índices com as **definições do
@@ -578,6 +586,8 @@ não no Satellite Hub. Código: `blocks.sathub.SatelliteHubLatestImageBlock` + p
 | `maxCloudPercent` | number, opcional | nuvem da cena (`eo:cloud_cover`); default 40 |
 | `maxAreaCloudPercent` | number, opcional | nuvem máxima **dentro da área**; acima disso a cena é pulada e a anterior tentada; default 30 |
 | `maxAgeDays` | number, opcional | janela de busca; default 120 |
+| `until` | date, opcional | último dia da busca: a imagem é a última com poucas nuvens até ele, e `maxAgeDays` conta para trás a partir dele; default hoje |
+| `onlyWithUntil` | boolean, opcional | com `true` e sem `until`, responde `found = false` sem buscar; para um segundo nó que só mostra a imagem passada quando há data |
 | `sizePx` | number, opcional | maior lado dos PNGs, 200 a 1600; default 800 |
 
 | Output | Tipo | Conteúdo |
@@ -592,7 +602,7 @@ não no Satellite Hub. Código: `blocks.sathub.SatelliteHubLatestImageBlock` + p
 | `imageCrs` | string, opcional | CRS dos PNGs: a zona UTM da cena, ex. `EPSG:32721` |
 | `imageTransform` | array, opcional | transformação afim dos PNGs em `imageCrs`, ordem GDAL/rasterio `[pixelSizeM, 0, minX, 0, -pixelSizeM, maxY]` (canto superior esquerdo do pixel); serve para georreferenciar o recorte (world file, GeoTIFF) |
 | `imageBounds` | array, opcional | `[minLon, minLat, maxLon, maxLat]` em graus (WGS 84): caixa em torno dos quatro cantos dos PNGs, para sobrepor a imagem num mapa lon/lat (ex. `L.imageOverlay`) |
-| `indices` | array | na ordem pedida (vazia sem imagem): `{slug, name, description, image, mean, min, max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, legend [{color, value, label}]}` |
+| `indices` | array | na ordem pedida (vazia sem imagem): `{slug, name, description, image, mean, min, max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, histogram, legend [{color, value, label}]}`; `histogram` é um PNG `data:` (900 x 220) com o % dos pixels válidos em 40 faixas de `rangeMin` a `rangeMax` (valor fora da faixa conta na ponta) |
 | `candidatesTried` | number | cenas cuja nuvem sobre a área foi conferida |
 | `skipped` | array | cenas puladas por nuvem: `{id, date, areaCloudPercent}` |
 
