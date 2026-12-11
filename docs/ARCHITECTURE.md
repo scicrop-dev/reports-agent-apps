@@ -1340,7 +1340,7 @@ relatório precisa declarar nada:
 | No ZIP | O que é |
 |---|---|
 | `<relatorio>-<id>.pdf` | o resultado, como em `result?format=pdf` |
-| `imagens/<nó>-<saída>.png` | cada saída `data:image/...` (mapas, gráficos, imagens de satélite), inclusive dentro de tabelas |
+| `imagens/<nó>-<saída>.png` | cada saída `data:image/...` (mapas, gráficos, imagens de satélite), inclusive dentro de tabelas e de saídas objeto (ex.: o `result` de um script do Skills Lab vira `imagens/<nó>-result-<campo>.png`) |
 | `tabelas/<nó>-<saída>.csv` | cada saída que é lista de objetos; objeto aninhado vira `campo.sub`; colunas **Fonte** e **Data da consulta** em toda linha |
 | `camadas/<nó>-<saída>.geojson` | cada saída `geometry` ou GeoJSON, como Feature com `fonte` e `dataDaConsulta` nas propriedades |
 | `indice.csv` | um arquivo por linha: tipo, nó e saída, Block, fonte, data da imagem ou camada (as saídas `date` do nó), data da consulta (início do nó) e resolução (`pixelSizeM`) |
