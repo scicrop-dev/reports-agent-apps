@@ -1350,7 +1350,10 @@ POST /ready-made/{id}/instantiate          body {name?, description?} → 201 Re
   `reports.block-datasource.*` aponta os Blocks para outro banco (ex.: dev com o CAR real).
 - O template tem o namespace reservado `{{report.*}}`: `name`, `version`, `executionId` (vazio em
   preview), `generatedAt` (dd/MM/yyyy HH:mm, America/Sao_Paulo) e `generatedAtIso`. Num resultado
-  renderizado de novo, a data é a da execução, não a da nova renderização.
+  renderizado de novo, a data é a da execução, não a da nova renderização. A seção
+  `{{#report.number}}{{x.area}}{{/report.number}}` escreve o número de dentro em pt-BR (`1.983,76`:
+  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. É opcional,
+  por campo: ano, código IBGE, coordenada e valores usados em `style` continuam crus.
 
 ## 47.5 Onde a implementação difere do desenho
 

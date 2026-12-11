@@ -73,9 +73,10 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
     private static final String EMBARGO_DETAIL = "'embargo de ' || to_char(t.dat_embargo, 'YYYY-MM-DD')";
 
     /** The usual classes in words; any other goes as INPE publishes it. */
-    private static final String DETER_LABEL = "CASE t.classname WHEN 'DESMATAMENTO_CR' THEN 'Desmatamento (corte raso)'"
-            + " WHEN 'DESMATAMENTO_VEG' THEN 'Desmatamento com vegetação' WHEN 'DEGRADACAO' THEN 'Degradação'"
-            + " WHEN 'CICATRIZ_DE_QUEIMADA' THEN 'Cicatriz de queimada' WHEN 'MINERACAO' THEN 'Mineração' ELSE t.classname END";
+    private static final String DETER_LABEL = "CASE t.classname" + BrGeoDeterAlertsBlock.CLASS_LABELS.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .map(e -> " WHEN '" + e.getKey() + "' THEN '" + e.getValue() + "'").collect(java.util.stream.Collectors.joining())
+            + " ELSE t.classname END";
 
     /** In the order of the report; the order on the map is the reverse, so the first ones stay on top. */
     static final List<Base> BASES = List.of(
@@ -237,7 +238,8 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
                                 "every base of the reports, with its date: {name, publisher, notLoaded, noProperty, reference, checkedAt}; reference is the "
                                         + "edition or publication date when the source has one, checkedAt the last check by BR Geo (for the CAR, the load)"),
                         BlockPort.required("loaded", DataType.OBJECT,
-                                "whether BR Geo finished loading what other Blocks read: {embargoes, prodes, deter, cropProduction, cropProgress, zarc, soil}; "
+                                "whether BR Geo finished loading what other Blocks read: {embargoes, prodes, deter, cropProduction, cropProgress, zarc, soil, protectedAreas}; "
+                                        + "protectedAreas = indigenous lands, quilombola territories and conservation units, what nearby searches; "
                                         + "false means their empty result is not \"nothing found\""),
                         BlockPort.required("checks", DataType.ARRAY,
                                 "points to check, numbered as on the map: {number, base, baseName, name, detail, overlapHa, percent, lat, lon}; "
@@ -466,6 +468,8 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         out.put("cropProgress", loadStatus(loads.get("conab_progress")).equals(LOADED));
         out.put("zarc", loadStatus(loads.get("zarc_siszarc_risk")).equals(LOADED));
         out.put("soil", loadStatus(loads.get("ibge_pedology")).equals(LOADED));
+        out.put("protectedAreas", BASES.stream().filter(Base::near)
+                .allMatch(b -> loadStatus(loads.get(b.source())).equals(LOADED)));
         return out;
     }
 

@@ -90,11 +90,11 @@ public final class GeoBlockContractStubs {
                         ? map("alerts", List.of(), "byClass", List.of(), "count", 0, "totalOverlapHa", 0.0, "lastAlertDate", null,
                                 "monitored", false, "coverage", List.of(coverage("deter_amz", "DETER Amazonia", "Amazônia", false, true, null)),
                                 "truncated", false)
-                        : map("alerts", List.of(map("viewDate", "2026-09-15", "className", "DESMATAMENTO_CR", "product", "deter_amz",
+                        : map("alerts", List.of(map("viewDate", "2026-09-15", "className", "DESMATAMENTO_CR", "classLabel", "Desmatamento (corte raso)", "product", "deter_amz",
                                         "productName", "DETER Amazonia", "overlapHa", 6.38, "satellite", "AMAZONIA-1", "sensor", "WFI")),
                                 "byClass", List.of(
-                                        map("className", "DESMATAMENTO_CR", "count", 3, "overlapHa", 21.4, "firstDate", "2019-08-01", "lastDate", "2026-09-15"),
-                                        map("className", "DEGRADACAO", "count", 1, "overlapHa", 9.93, "firstDate", "2026-07-27", "lastDate", "2026-07-27")),
+                                        map("className", "DESMATAMENTO_CR", "classLabel", "Desmatamento (corte raso)", "count", 3, "overlapHa", 21.4, "firstDate", "2019-08-01", "lastDate", "2026-09-15"),
+                                        map("className", "DEGRADACAO", "classLabel", "Degradação", "count", 1, "overlapHa", 9.93, "firstDate", "2026-07-27", "lastDate", "2026-07-27")),
                                 "count", 4, "totalOverlapHa", 31.33, "lastAlertDate", "2026-09-15", "monitored", true,
                                 "coverage", List.of(coverage("deter_amz", "DETER Amazonia", "Amazônia", true, true, null)), "truncated", false)),
                 stub("brgeo-prodes", in -> bare
@@ -685,7 +685,7 @@ public final class GeoBlockContractStubs {
         return map("areaHa", 1248.97, "bases", bases, "rivers", rivers,
                 "sources", List.of(map("name", "Terras indígenas", "publisher", "FUNAI", "notLoaded", bare, "noProperty", false, "reference", bare ? null : "2026-12-10",
                         "checkedAt", bare ? null : "2026-12-10")),
-                "loaded", map("embargoes", !bare, "prodes", !bare, "deter", !bare, "cropProduction", !bare, "cropProgress", !bare, "zarc", !bare, "soil", !bare),
+                "loaded", map("embargoes", !bare, "prodes", !bare, "deter", !bare, "cropProduction", !bare, "cropProgress", !bare, "zarc", !bare, "soil", !bare, "protectedAreas", !bare),
                 "checks", checks, "checkCount", bare ? 0 : 14, "checksTruncated", !bare,
                 "nearby", bare ? List.of() : List.of(map("base", "TI", "baseName", "Terras indígenas", "name", "Terra Vizinha", "detail", "Em Estudo",
                         "distanceKm", 3.4, "onlyPoint", true)),

@@ -193,12 +193,14 @@ class ReadyMadeReportsValidityTest {
         String full = render("environmental-territorial-overlaps", false, true, false, false);
         assertTrue(full.contains("Terra Exemplo") && full.contains("só coordenada") && full.contains("Rio Exemplo"), full);
         assertTrue(full.contains("não encontrada") && full.contains("sem limite definido"), full);
+        assertTrue(full.contains("<td>Degradação</td>") && !full.contains("DEGRADACAO"), full);
 
         String bare = render("environmental-territorial-overlaps", true, false, true, false);
         assertTrue(bare.contains("base não carregada: não consultada") && bare.contains("nenhum CAR na área"), bare);
         assertTrue(bare.contains("carregada em parte") && bare.contains("não monitora esta área"), bare);
         assertFalse(bare.contains("não encontrada") || bare.contains("nenhum mapeado"), bare);
         assertTrue(bare.contains("A base de embargos do IBAMA não está completa"), bare);
+        assertTrue(bare.contains("não estão todas carregadas") && !bare.contains("Nenhuma encontrada a até"), bare);
         assertFalse(bare.contains("Nenhum termo de embargo") || bare.contains("O IBGE não publicou lavouras"), bare);
     }
 

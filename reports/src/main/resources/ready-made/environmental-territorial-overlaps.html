@@ -8,7 +8,7 @@
   <h1>{{#inputs.farmName}}{{inputs.farmName}}{{/inputs.farmName}}{{^inputs.farmName}}Sobreposições ambientais e territoriais{{/inputs.farmName}}</h1>
   <p class="cover-sub">{{#municipalities.main}}{{name}} / {{uf}}{{/municipalities.main}}{{#biomes.mainBiome}} - bioma {{biomes.mainBiome}}{{/biomes.mainBiome}}</p>
   <table class="meta">
-    <tr><th>Área analisada</th><td>{{#area.isCar}}imóvel do CAR <span class="code">{{area.codImovel}}</span>{{/area.isCar}}{{^area.isCar}}{{#area.isGis}}dado GIS <strong>{{area.gisDatasetName}}</strong>{{/area.isGis}}{{^area.isGis}}perímetro do cliente, informado na geração{{/area.isGis}}{{/area.isCar}}, {{area.areaHa}} ha</td></tr>
+    <tr><th>Área analisada</th><td>{{#area.isCar}}imóvel do CAR <span class="code">{{area.codImovel}}</span>{{/area.isCar}}{{^area.isCar}}{{#area.isGis}}dado GIS <strong>{{area.gisDatasetName}}</strong>{{/area.isGis}}{{^area.isGis}}perímetro do cliente, informado na geração{{/area.isGis}}{{/area.isCar}}, {{#report.number}}{{area.areaHa}}{{/report.number}} ha</td></tr>
     <tr><th>Emitido em</th><td>{{report.generatedAt}}</td></tr>
     <tr><th>Execução</th><td>{{#report.executionId}}nº {{report.executionId}} (versão {{report.version}} do relatório){{/report.executionId}}{{^report.executionId}}Prévia, não registrada no histórico{{/report.executionId}}</td></tr>
   </table>
@@ -21,12 +21,12 @@
     <thead><tr><th>Base</th><th>Fonte</th><th class="r">Registros</th><th class="r">Na área (ha)</th><th class="r">% da área</th><th>Situação</th></tr></thead>
     <tbody>
     {{#overlaps.bases}}
-      <tr><td>{{name}}</td><td>{{publisher}}</td><td class="r">{{#hasOverlap}}{{count}}{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td class="r">{{#hasOverlap}}<strong>{{overlapHa}}</strong>{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td class="r">{{#hasOverlap}}{{percent}}{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td>{{#conclusive}}{{#hasOverlap}}<strong>encontrada</strong>{{/hasOverlap}}{{^hasOverlap}}não encontrada{{/hasOverlap}}{{/conclusive}}{{#notLoaded}}<span class="flag-neutral">base não carregada: não consultada</span>{{/notLoaded}}{{#partial}}<span class="flag-neutral">base carregada em parte: resultado incompleto</span>{{/partial}}{{#notMonitored}}<span class="flag-neutral">o INPE não monitora esta área com a base carregada</span>{{/notMonitored}}{{#noProperty}}<span class="flag-neutral">nenhum CAR na área</span>{{/noProperty}}</td></tr>
+      <tr><td>{{name}}</td><td>{{publisher}}</td><td class="r">{{#hasOverlap}}{{count}}{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td class="r">{{#hasOverlap}}<strong>{{#report.number}}{{overlapHa}}{{/report.number}}</strong>{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td class="r">{{#hasOverlap}}{{#report.number}}{{percent}}{{/report.number}}{{/hasOverlap}}{{^hasOverlap}}{{#conclusive}}0{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasOverlap}}</td><td>{{#conclusive}}{{#hasOverlap}}<strong>encontrada</strong>{{/hasOverlap}}{{^hasOverlap}}não encontrada{{/hasOverlap}}{{/conclusive}}{{#notLoaded}}<span class="flag-neutral">base não carregada: não consultada</span>{{/notLoaded}}{{#partial}}<span class="flag-neutral">base carregada em parte: resultado incompleto</span>{{/partial}}{{#notMonitored}}<span class="flag-neutral">o INPE não monitora esta área com a base carregada</span>{{/notMonitored}}{{#noProperty}}<span class="flag-neutral">nenhum CAR na área</span>{{/noProperty}}</td></tr>
     {{/overlaps.bases}}
-      <tr><td>Cursos d'água</td><td>ANA</td><td colspan="3" class="r">{{#overlaps.rivers}}{{#hasRivers}}<strong>{{lengthKm}} km</strong>{{/hasRivers}}{{^hasRivers}}{{#conclusive}}0 km{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasRivers}}</td><td>{{#conclusive}}{{#hasRivers}}<strong>encontrados</strong>{{/hasRivers}}{{^hasRivers}}nenhum mapeado{{/hasRivers}}{{/conclusive}}{{#notLoaded}}<span class="flag-neutral">base não carregada: não consultada</span>{{/notLoaded}}{{#partial}}<span class="flag-neutral">base carregada em parte: resultado incompleto</span>{{/partial}}{{#notMonitored}}<span class="flag-neutral">o INPE não monitora esta área com a base carregada</span>{{/notMonitored}}{{#noProperty}}<span class="flag-neutral">nenhum CAR na área</span>{{/noProperty}}{{/overlaps.rivers}}</td></tr>
+      <tr><td>Cursos d'água</td><td>ANA</td><td colspan="3" class="r">{{#overlaps.rivers}}{{#hasRivers}}<strong>{{#report.number}}{{lengthKm}}{{/report.number}} km</strong>{{/hasRivers}}{{^hasRivers}}{{#conclusive}}0 km{{/conclusive}}{{^conclusive}}-{{/conclusive}}{{/hasRivers}}</td><td>{{#conclusive}}{{#hasRivers}}<strong>encontrados</strong>{{/hasRivers}}{{^hasRivers}}nenhum mapeado{{/hasRivers}}{{/conclusive}}{{#notLoaded}}<span class="flag-neutral">base não carregada: não consultada</span>{{/notLoaded}}{{#partial}}<span class="flag-neutral">base carregada em parte: resultado incompleto</span>{{/partial}}{{#notMonitored}}<span class="flag-neutral">o INPE não monitora esta área com a base carregada</span>{{/notMonitored}}{{#noProperty}}<span class="flag-neutral">nenhum CAR na área</span>{{/noProperty}}{{/overlaps.rivers}}</td></tr>
     </tbody>
   </table>
-  <p class="note">Percentuais sobre a área analisada ({{overlaps.areaHa}} ha). Registros da mesma base que cobrem o mesmo lugar contam uma vez nos hectares. As bases podem se sobrepor entre si, então não devem ser somadas. Pedaços com menos de 0,01 ha são ignorados. APP, Reserva Legal e hidrografia são as de todos os imóveis do CAR que cortam a área.</p>
+  <p class="note">Percentuais sobre a área analisada ({{#report.number}}{{overlaps.areaHa}}{{/report.number}} ha). Registros da mesma base que cobrem o mesmo lugar contam uma vez nos hectares. As bases podem se sobrepor entre si, então não devem ser somadas. Pedaços com menos de 0,01 ha são ignorados. APP, Reserva Legal e hidrografia são as de todos os imóveis do CAR que cortam a área.</p>
 </div>
 
 <div class="section">
@@ -40,7 +40,7 @@
     <thead><tr><th>Nº</th><th>Base</th><th>O que verificar</th><th class="r">Na área (ha)</th><th class="r">% da área</th><th>Latitude, longitude</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td><strong>{{number}}</strong></td><td>{{baseName}}</td><td>{{name}}{{#detail}} ({{detail}}){{/detail}}</td><td class="r">{{#overlapHa}}{{overlapHa}}{{/overlapHa}}{{^overlapHa}}só coordenada{{/overlapHa}}</td><td class="r">{{percent}}</td><td><span class="nowrap">{{lat}}, {{lon}}</span></td></tr>
+      <tr><td><strong>{{number}}</strong></td><td>{{baseName}}</td><td>{{name}}{{#detail}} ({{detail}}){{/detail}}</td><td class="r">{{#overlapHa}}{{#report.number}}{{overlapHa}}{{/report.number}}{{/overlapHa}}{{^overlapHa}}só coordenada{{/overlapHa}}</td><td class="r">{{#report.number}}{{percent}}{{/report.number}}</td><td><span class="nowrap">{{lat}}, {{lon}}</span></td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -57,7 +57,7 @@
     <div class="legend"><span class="legend-item"><span class="swatch" style="border: 1.5pt solid #111111"></span> limite da área</span> {{#overlaps.waterLegend}}<span class="legend-item">{{#fill}}<span class="swatch" style="background: {{color}}"></span>{{/fill}}{{#outline}}<span class="swatch" style="border: 1.5pt solid {{color}}"></span>{{/outline}}{{#line}}<span class="swatch" style="height: 2pt; border: 0; background: {{color}}"></span>{{/line}} {{name}}</span> {{/overlaps.waterLegend}}</div>
   </div>
   {{#layers.summary}}
-  <p>Declarado no CAR {{area.codImovel}}: <strong>APP</strong> {{appHa}} ha ({{appPercent}}%), <strong>Reserva Legal</strong> {{legalReserveHa}} ha ({{legalReservePercent}}%) e vegetação nativa {{nativeVegetationHa}} ha ({{nativeVegetationPercent}}%), sobre {{propertyAreaHa}} ha de imóvel.</p>
+  <p>Declarado no CAR {{area.codImovel}}: <strong>APP</strong> {{#report.number}}{{appHa}}{{/report.number}} ha ({{#report.number}}{{appPercent}}{{/report.number}}%), <strong>Reserva Legal</strong> {{#report.number}}{{legalReserveHa}}{{/report.number}} ha ({{#report.number}}{{legalReservePercent}}{{/report.number}}%) e vegetação nativa {{#report.number}}{{nativeVegetationHa}}{{/report.number}} ha ({{#report.number}}{{nativeVegetationPercent}}{{/report.number}}%), sobre {{#report.number}}{{propertyAreaHa}}{{/report.number}} ha de imóvel.</p>
   {{/layers.summary}}
   {{#overlaps.rivers}}
   {{#items}}{{#-first}}
@@ -65,7 +65,7 @@
     <thead><tr><th>Curso d'água</th><th class="r">Trechos</th><th class="r">Extensão na área (km)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{#name}}{{name}}{{/name}}{{^name}}sem nome na base{{/name}}</td><td class="r">{{segments}}</td><td class="r">{{lengthKm}}</td></tr>
+      <tr><td>{{#name}}{{name}}{{/name}}{{^name}}sem nome na base{{/name}}</td><td class="r">{{segments}}</td><td class="r">{{#report.number}}{{lengthKm}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -78,17 +78,18 @@
 <div class="section">
   <h2><span class="num">4</span> Áreas protegidas próximas</h2>
   {{#overlaps.nearby}}{{#-first}}
-  <p>Terras indígenas, territórios quilombolas e unidades de conservação fora da área, a até {{overlaps.nearKm}} km da divisa:</p>
+  <p>Terras indígenas, territórios quilombolas e unidades de conservação fora da área, a até {{#report.number}}{{overlaps.nearKm}}{{/report.number}} km da divisa:</p>
   <table class="grid">
     <thead><tr><th>Base</th><th>Nome</th><th>Fase ou categoria</th><th class="r">Distância (km)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{baseName}}</td><td>{{name}}{{#onlyPoint}} (em estudo, sem limite definido){{/onlyPoint}}</td><td>{{detail}}</td><td class="r">{{distanceKm}}</td></tr>
+      <tr><td>{{baseName}}</td><td>{{name}}{{#onlyPoint}} (em estudo, sem limite definido){{/onlyPoint}}</td><td>{{detail}}</td><td class="r">{{#report.number}}{{distanceKm}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
   {{/-last}}{{/overlaps.nearby}}
-  {{^overlaps.nearby}}<p class="empty">Nenhuma encontrada a até {{overlaps.nearKm}} km nas bases consultadas.</p>{{/overlaps.nearby}}
+  {{^overlaps.nearby}}{{#overlaps.loaded.protectedAreas}}<p class="empty">Nenhuma encontrada a até {{#report.number}}{{overlaps.nearKm}}{{/report.number}} km nas bases consultadas.</p>{{/overlaps.loaded.protectedAreas}}{{/overlaps.nearby}}
+  {{^overlaps.loaded.protectedAreas}}<p class="alert">As bases de terras indígenas, territórios quilombolas e unidades de conservação não estão todas carregadas nesta instância: a falta de áreas protegidas aqui não indica que não existam.</p>{{/overlaps.loaded.protectedAreas}}
   <p class="note">Terra indígena em estudo só tem um ponto de referência na base da FUNAI: a distância é até esse ponto, e não há como medir sobreposição. Zonas de amortecimento das unidades de conservação não estão na base.</p>
 </div>
 
@@ -99,13 +100,13 @@
     <thead><tr><th>Termo (TAD)</th><th>Data</th><th>Situação</th><th>Tipo de área</th><th class="r">Área embargada (ha)</th><th class="r">Na área (ha)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td class="code">{{term}}</td><td class="nowrap">{{embargoedAt}}</td><td>{{#active}}<strong>ativo</strong>{{/active}}{{#lifted}}desembargado {{liftedAt}}{{/lifted}}{{#cancelled}}cancelado{{/cancelled}}</td><td>{{areaType}}</td><td class="r">{{embargoedAreaHa}}</td><td class="r">{{overlapHa}}</td></tr>
+      <tr><td class="code">{{term}}</td><td class="nowrap">{{embargoedAt}}</td><td>{{#active}}<strong>ativo</strong>{{/active}}{{#lifted}}desembargado {{liftedAt}}{{/lifted}}{{#cancelled}}cancelado{{/cancelled}}</td><td>{{areaType}}</td><td class="r">{{#embargoedAreaHa}}{{#report.number}}{{embargoedAreaHa}}{{/report.number}}{{/embargoedAreaHa}}{{^embargoedAreaHa}}-{{/embargoedAreaHa}}</td><td class="r">{{#overlapHa}}{{#report.number}}{{overlapHa}}{{/report.number}}{{/overlapHa}}{{^overlapHa}}só o ponto*{{/overlapHa}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
   {{/-last}}{{/embargoes.embargoes}}
   {{^embargoes.embargoes}}{{#overlaps.loaded.embargoes}}<p class="ok">Nenhum termo de embargo do IBAMA foi encontrado na área.</p>{{/overlaps.loaded.embargoes}}{{^overlaps.loaded.embargoes}}<p class="alert">A base de embargos do IBAMA não está completa nesta instância: a falta de registros aqui não indica que não existam.</p>{{/overlaps.loaded.embargoes}}{{/embargoes.embargoes}}
-  <p class="note">Inclui termos já desembargados ou cancelados, para histórico. Embargos de órgãos estaduais e municipais não estão na base.</p>
+  <p class="note">* Termo sem polígono na base do IBAMA: entra porque a coordenada do termo cai dentro da área, e não há como medir a parte sobreposta. Área embargada "-" é termo que não declara a área. Inclui termos já desembargados ou cancelados, para histórico. Embargos de órgãos estaduais e municipais não estão na base.</p>
 </div>
 
 <div class="section">
@@ -117,7 +118,7 @@
     <thead><tr><th>Produto</th><th class="r">Ano PRODES</th><th class="r">Polígonos</th><th class="r">Área (ha)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{productName}}</td><td class="r">{{year}}</td><td class="r">{{polygons}}</td><td class="r">{{deforestedHa}}</td></tr>
+      <tr><td>{{productName}}</td><td class="r">{{year}}</td><td class="r">{{polygons}}</td><td class="r">{{#report.number}}{{deforestedHa}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -132,7 +133,7 @@
     <thead><tr><th>Classe</th><th class="r">Alertas</th><th class="r">Área (ha)</th><th>Primeiro</th><th>Último</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{className}}</td><td class="r">{{count}}</td><td class="r">{{overlapHa}}</td><td class="nowrap">{{firstDate}}</td><td class="nowrap">{{lastDate}}</td></tr>
+      <tr><td>{{classLabel}}</td><td class="r">{{count}}</td><td class="r">{{#report.number}}{{overlapHa}}{{/report.number}}</td><td class="nowrap">{{firstDate}}</td><td class="nowrap">{{lastDate}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -146,14 +147,14 @@
 <div class="section">
   <h2><span class="num">7</span> Localização e solo</h2>
   <table class="kv">
-    <tr><th>Biomas (IBGE {{biomes.edition}})</th><td>{{#biomes.biomes}}{{name}}: {{percentOfArea}}% ({{intersectionHa}} ha)<br>{{/biomes.biomes}}{{^biomes.biomes}}fora dos biomas mapeados{{/biomes.biomes}}</td></tr>
+    <tr><th>Biomas (IBGE {{biomes.edition}})</th><td>{{#biomes.biomes}}{{name}}: {{#report.number}}{{percentOfArea}}{{/report.number}}% ({{#report.number}}{{intersectionHa}}{{/report.number}} ha)<br>{{/biomes.biomes}}{{^biomes.biomes}}fora dos biomas mapeados{{/biomes.biomes}}</td></tr>
   </table>
   {{#municipalities.municipalities}}{{#-first}}
   <table class="grid">
     <thead><tr><th>Município</th><th>UF</th><th>Código IBGE</th><th class="r">Área (ha)</th><th class="r">% da área</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{name}}</td><td>{{uf}}</td><td class="code">{{ibgeCode}}</td><td class="r">{{intersectionHa}}</td><td class="r">{{percentOfArea}}</td></tr>
+      <tr><td>{{name}}</td><td>{{uf}}</td><td class="code">{{ibgeCode}}</td><td class="r">{{#report.number}}{{intersectionHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{percentOfArea}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -167,7 +168,7 @@
     <thead><tr><th>Unidade</th><th>Legenda</th><th>Relevo</th><th class="r">Área (ha)</th><th class="r">% da área</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td class="code">{{symbol}}</td><td>{{legend}}</td><td>{{relief}}</td><td class="r">{{overlapHa}}</td><td class="r">{{percent}}</td></tr>
+      <tr><td class="code">{{symbol}}</td><td>{{legend}}</td><td>{{relief}}</td><td class="r">{{#report.number}}{{overlapHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{percent}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -187,12 +188,12 @@
   <p class="alert">Presença histórica, não prova. O Censo Agro 2017 mostra por onde os recenseadores passaram e onde havia estabelecimentos agropecuários em 2017. Não diz que a área foi recenseada nem que o estabelecimento existe hoje; estrada pública cruza vários imóveis; ausência de trajeto não prova inexistência; estabelecimento censitário não é imóvel do CAR.</p>
   {{#census.dataAvailable}}
   <table class="kv">
-    <tr><th>Classificação</th><td><strong>{{#census.routeInside}}trajeto de recenseador dentro da área{{/census.routeInside}}{{^census.routeInside}}{{#census.routeEdge}}trajeto só na borda da área (até {{census.edgeToleranceM}} m dela){{/census.routeEdge}}{{^census.routeEdge}}{{#census.routeNear}}trajeto a até {{census.bufferM}} m da área{{/census.routeNear}}{{^census.routeNear}}nenhum trajeto a até {{census.bufferM}} m{{/census.routeNear}}{{/census.routeEdge}}{{/census.routeInside}}</strong> ({{census.status}})</td></tr>
-    <tr><th>Trajeto dentro da área</th><td>{{census.insideKm}} km ({{census.insideMPerHa}} m por ha), em {{census.routesCrossing}} trecho(s)</td></tr>
-    <tr><th>Trechos a até {{census.bufferM}} m</th><td>{{census.routesNear}}{{#census.minDistanceM}}; o mais próximo a {{census.minDistanceM}} m (0 = cruza a área){{/census.minDistanceM}}</td></tr>
-    <tr><th>Endereços agropecuários do CNEFE</th><td>{{census.cnefeInside}} dentro da área; {{census.cnefeNearCount}} dentro ou a até {{census.bufferM}} m</td></tr>
+    <tr><th>Classificação</th><td><strong>{{#census.routeInside}}trajeto de recenseador dentro da área{{/census.routeInside}}{{^census.routeInside}}{{#census.routeEdge}}trajeto só na borda da área (até {{#report.number}}{{census.edgeToleranceM}}{{/report.number}} m dela){{/census.routeEdge}}{{^census.routeEdge}}{{#census.routeNear}}trajeto a até {{#report.number}}{{census.bufferM}}{{/report.number}} m da área{{/census.routeNear}}{{^census.routeNear}}nenhum trajeto a até {{#report.number}}{{census.bufferM}}{{/report.number}} m{{/census.routeNear}}{{/census.routeEdge}}{{/census.routeInside}}</strong> ({{census.status}})</td></tr>
+    <tr><th>Trajeto dentro da área</th><td>{{#report.number}}{{census.insideKm}}{{/report.number}} km ({{#report.number}}{{census.insideMPerHa}}{{/report.number}} m por ha), em {{census.routesCrossing}} trecho(s)</td></tr>
+    <tr><th>Trechos a até {{#report.number}}{{census.bufferM}}{{/report.number}} m</th><td>{{census.routesNear}}{{#census.minDistanceM}}; o mais próximo a {{#report.number}}{{census.minDistanceM}}{{/report.number}} m (0 = cruza a área){{/census.minDistanceM}}</td></tr>
+    <tr><th>Endereços agropecuários do CNEFE</th><td>{{census.cnefeInside}} dentro da área; {{census.cnefeNearCount}} dentro ou a até {{#report.number}}{{census.bufferM}}{{/report.number}} m</td></tr>
   </table>
-  <p class="note">Metodologia F3 do BR Geo: trajeto "dentro" entra mais de {{census.edgeToleranceM}} m além da borda (tolerância exploratória, não validada); "borda" só passa pela faixa da borda; "próximo" fica a até {{census.bufferM}} m.</p>
+  <p class="note">Metodologia F3 do BR Geo: trajeto "dentro" entra mais de {{#report.number}}{{census.edgeToleranceM}}{{/report.number}} m além da borda (tolerância exploratória, não validada); "borda" só passa pela faixa da borda; "próximo" fica a até {{#report.number}}{{census.bufferM}}{{/report.number}} m.</p>
   {{/census.dataAvailable}}
   {{^census.dataAvailable}}
   <p class="empty">O BR Geo não tem os trajetos do Censo Agro 2017 para os municípios da área (ou a consulta não respondeu nesta execução).</p>
@@ -203,12 +204,12 @@
   <h2><span class="num">9</span> Produção no município e no estado</h2>
   <h3>Lavouras do município (IBGE)</h3>
   {{#crops.crops}}{{#-first}}
-  <p>Lavouras de {{#municipalities.main}}{{name}}/{{uf}}{{/municipalities.main}} em {{crops.year}}: {{crops.totalHarvestedHa}} ha colhidos, valor de R$ {{crops.totalValueThousandBrl}} mil.</p>
+  <p>Lavouras de {{#municipalities.main}}{{name}}/{{uf}}{{/municipalities.main}} em {{crops.year}}: {{#report.number}}{{crops.totalHarvestedHa}}{{/report.number}} ha colhidos, valor de R$ {{#report.number}}{{crops.totalValueThousandBrl}}{{/report.number}} mil.</p>
   <table class="grid" style="page-break-inside: auto">
     <thead><tr><th>Lavoura</th><th class="r">Colhida (ha)</th><th class="r">% da área colhida</th><th class="r">Produção</th><th class="r">Rendimento (kg/ha)</th><th class="r">Valor (R$ mil)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{product}}</td><td class="r">{{harvestedHa}}</td><td class="r">{{shareOfHarvestedPercent}}</td><td class="r">{{quantity}} {{quantityUnit}}</td><td class="r">{{yieldKgHa}}</td><td class="r">{{valueThousandBrl}}</td></tr>
+      <tr><td>{{product}}</td><td class="r">{{#report.number}}{{harvestedHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{shareOfHarvestedPercent}}{{/report.number}}</td><td class="r">{{#report.number}}{{quantity}}{{/report.number}} {{quantityUnit}}</td><td class="r">{{#report.number}}{{yieldKgHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{valueThousandBrl}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -223,7 +224,7 @@
     <thead><tr><th>Cultura</th><th>Safra</th><th>Operação</th><th>Semana até</th><th class="r">Concluído</th><th class="r">Semana anterior</th><th class="r">Ano passado</th><th class="r">Média 5 anos</th><th class="r">Frente à média (p.p.)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{crop}}</td><td>{{season}}</td><td>{{operationLabel}}</td><td class="nowrap">{{weekEnd}}</td><td class="r"><strong>{{pctDone}}%</strong></td><td class="r">{{previousWeekPct}}</td><td class="r">{{lastYearPct}}</td><td class="r">{{avg5yPct}}</td><td class="r">{{vsAvg5yPoints}}</td></tr>
+      <tr><td>{{crop}}</td><td>{{season}}</td><td>{{operationLabel}}</td><td class="nowrap">{{weekEnd}}</td><td class="r"><strong>{{#report.number}}{{pctDone}}{{/report.number}}%</strong></td><td class="r">{{#report.number}}{{previousWeekPct}}{{/report.number}}</td><td class="r">{{#report.number}}{{lastYearPct}}{{/report.number}}</td><td class="r">{{#report.number}}{{avg5yPct}}{{/report.number}}</td><td class="r">{{#report.number}}{{vsAvg5yPoints}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>

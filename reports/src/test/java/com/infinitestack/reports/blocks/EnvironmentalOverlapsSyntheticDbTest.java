@@ -208,7 +208,8 @@ class EnvironmentalOverlapsSyntheticDbTest {
         assertEquals("not_loaded", base(out, "RESERVA_LEGAL").get("status"), "a failed load is not a load");
         assertEquals("partial", ((Map<?, ?>) out.get("rivers")).get("status"));
 
-        assertEquals(Map.of("embargoes", true, "prodes", true, "deter", true, "cropProduction", false, "cropProgress", false, "zarc", false, "soil", false), out.get("loaded"));
+        assertEquals(Map.of("embargoes", true, "prodes", true, "deter", true, "cropProduction", false, "cropProgress", false, "zarc", false, "soil", false,
+                "protectedAreas", false), out.get("loaded"));
 
         Map<String, Object> elsewhere = run(-55.10, -12.10, -55.00, -12.00);
         assertEquals("no_property", base(elsewhere, "APPS").get("status"));
