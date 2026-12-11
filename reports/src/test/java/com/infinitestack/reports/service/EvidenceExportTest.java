@@ -1,6 +1,7 @@
 package com.infinitestack.reports.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -112,5 +113,30 @@ class EvidenceExportTest {
                 Instant.now(), Instant.now(), 1L, null, List.of(run("old", BlockRun.Status.COMPLETED, Map.of("chart", PNG))));
         Map<String, byte[]> files = unzip(EvidenceExport.zip("", execution, id -> Optional.empty(), new byte[0]));
         assertTrue(files.containsKey("relatorio-8.pdf") && files.containsKey("imagens/old-chart.png"), files.keySet().toString());
+    }
+
+    @Test
+    void legendsAreNotEvidence() {
+        assertTrue(EvidenceExport.isLegend("legend") && EvidenceExport.isLegend("mapLegend"));
+        assertFalse(EvidenceExport.isLegend("legendText") || EvidenceExport.isLegend("image"));
+    }
+
+    /** A script returns one object: its map and its tables are evidence too. */
+    @Test
+    void looksInsideObjectOutputs() throws Exception {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("map", PNG);
+        result.put("pieces", List.of(Map.of("number", 1, "ha", 2.5)));
+        result.put("legend", List.of(Map.of("name", "CAR")));
+        result.put("carHa", 10.0);
+        Execution execution = new Execution(8L, 1, 1, ExecutionStatus.COMPLETED, Map.of(), Map.of(), Map.of(), null, "u",
+                Instant.parse("2026-12-10T13:00:00Z"), Instant.parse("2026-12-10T13:00:09Z"), 9000L, null,
+                List.of(run("compare", BlockRun.Status.COMPLETED, Map.of("result", result))));
+
+        Map<String, byte[]> files = unzip(EvidenceExport.zip("Conciliação", execution, id -> Optional.empty(), new byte[] {1}));
+
+        assertEquals(List.of("conciliacao-8.pdf", "imagens/compare-result-map.png", "tabelas/compare-result-pieces.csv", "indice.csv"),
+                List.copyOf(files.keySet()));
+        assertTrue(new String(files.get("indice.csv"), StandardCharsets.UTF_8).contains(";compare.result.map;"));
     }
 }

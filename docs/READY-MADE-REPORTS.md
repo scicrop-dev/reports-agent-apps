@@ -113,7 +113,7 @@ alterado a cópia, o diff mostra o que ele perderia; um merge automático fica f
 | 13 | `area-soil-aptitude` | Solo e aptidão agrícola | CAR, polígono **ou** GIS, `crop`, `season?` | `report-area`, `car-property` (opcional), `brgeo-municipalities`, `brgeo-soil-units`, `brgeo-soil-profiles`, `brgeo-zarc-risk`, `brgeo-zarc-cultivars`, `brweather-water-balance`, `brgeo-crop-production-history` | **1.0.0** |
 | 14 | `area-car-properties` | Imóveis do CAR na área | polígono, GIS **ou** CAR, `limit?` | `report-area`, `car-in-area`, `brgeo-municipalities`, `brgeo-biomes`, `brgeo-embargoes`, `car-data-reference` (opcional) | **1.0.0** |
 | 15 | `area-crop-calendar` | Calendário da safra do talhão (Sentinel-2 + Sentinel-1) | polígono, GIS **ou** CAR (um talhão), `from?`, `to?` | `report-area`, `car-property` (opcional), `cropcal-field-calendar` | **1.0.0**. Roda o is-crop-calendar no Skills Lab |
-| 16 | `car-perimeter-reconciliation` | Conciliação de perímetros (CAR x arquivo do cliente) | CAR, polígono ou GIS do cliente, **ou CAR e um deles**, `farmName?`, `baseDate?`, `skillsLabProject?` | `car-property`, `car-property-geometry`, `report-area`, `brgeo-municipalities`, `car-data-reference`, `car-in-area`, `car-property-map`, `skillslab-python` (todos opcionais) | **1.0.0**. Roda o perimeter-reconciliation no Skills Lab |
+| 16 | `car-perimeter-reconciliation` | Conciliação de perímetros (CAR x arquivo do cliente) | CAR, polígono ou GIS do cliente, **ou CAR e um deles**, `farmName?`, `baseDate?`, `skillsLabProject?` | `car-property`, `car-property-geometry`, `report-area`, `brgeo-municipalities`, `car-data-reference`, `car-in-area`, `car-property-map`, `skillslab-python` (todos opcionais) | **1.0.1**. Roda o perimeter-reconciliation no Skills Lab |
 | 17 | `land-use-history` | Uso do solo e histórico (informado x Sentinel x CAR) | polígono, GIS **ou** CAR, `farmName?`, `baseDate?`, `informedUse?`, `skillsLabProject?` | `report-area`, `car-property`, `skillslab-python`, `sathub-area-request`, `sathub-index-series` (2x), `sathub-latest-image` (2x) (todos menos o primeiro opcionais) | **1.1.0**. Roda o land-use-history no Skills Lab e pede a área ao Satellite Hub |
 | 18 | `environmental-territorial-overlaps` | Sobreposições ambientais e territoriais | polígono, GIS **ou** CAR, `farmName?`, `crop?` | `report-area`, `area-environmental-overlaps`, `brgeo-embargoes`, `brgeo-deter-alerts`, `brgeo-prodes`, `brgeo-municipalities`, `brgeo-biomes`; opcionais: `car-property`, `car-environmental-layers`, `brgeo-soil-units`, `brgeo-census-evidence`, `brgeo-crop-production`, `brgeo-crop-progress`, `brgeo-zarc-risk` | **1.0.0**. Precisa do CAR e do BR Geo com as bases de terras indígenas, quilombolas, unidades de conservação e hidrografia |
 
@@ -350,7 +350,7 @@ colheita, não identifica a cultura, fonte Planetary Computer). A primeira execu
 costuma sair "em andamento" (o cálculo leva de 4 a 7 min); a seguinte lê o resultado guardado. Precisa
 do is-crop-calendar instalado e liberado na instância ([INTEGRATIONS.md](INTEGRATIONS.md) §5).
 
-### 5.16 Conciliação de perímetros (`car-perimeter-reconciliation`, 1.0.0)
+### 5.16 Conciliação de perímetros (`car-perimeter-reconciliation`, 1.0.1)
 
 Recebe `codImovel`, o perímetro do cliente (`gisDataset` ou `area`, que aceita arquivo KMZ, KML ou GeoJSON)
 **ou os dois**. Só com o perímetro, o script compara com o imóvel do CAR de maior sobreposição, e o

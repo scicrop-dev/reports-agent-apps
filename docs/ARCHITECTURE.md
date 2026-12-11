@@ -1346,7 +1346,7 @@ relatório precisa declarar nada:
 | `indice.csv` | um arquivo por linha: tipo, nó e saída, Block, fonte, data da imagem ou camada (as saídas `date` do nó), data da consulta (início do nó) e resolução (`pixelSizeM`) |
 
 - CSV no padrão do Excel em português: UTF-8 com BOM, `;` e vírgula decimal; booleano como "sim"/"não".
-- A fonte é a `BlockDocs.source` do Block. Saídas `*Legend` ficam de fora (só dizem como o mapa foi desenhado).
+- A fonte é a `BlockDocs.source` do Block. Saídas `legend` e `*Legend` ficam de fora (só dizem como o mapa foi desenhado).
   O mesmo conteúdo passado de um nó a outro é gravado uma vez.
 - Só para `COMPLETED`. Uma execução `WAITING` pode ser lida na tela, mas o PDF e o ZIP de evidências
   respondem 409 até ela terminar, e os botões ficam desativados no histórico.

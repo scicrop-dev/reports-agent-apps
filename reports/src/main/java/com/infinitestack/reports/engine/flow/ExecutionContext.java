@@ -77,7 +77,9 @@ public final class ExecutionContext {
         String formatted;
         try {
             DecimalFormat format = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(java.util.Locale.forLanguageTag("pt-BR")));
-            formatted = text.isEmpty() ? text : format.format(Double.parseDouble(text));
+            double value = text.isEmpty() ? 0 : Double.parseDouble(text);
+            // -0.001 would print "-0": a difference that rounds to zero is zero
+            formatted = text.isEmpty() ? text : format.format(Math.abs(value) < 0.005 ? 0 : value);
         } catch (NumberFormatException e) {
             formatted = text;
         }

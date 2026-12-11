@@ -69,12 +69,13 @@ class TemplateRendererTest {
     void reportNumberWritesPtBr() throws Exception {
         Map<String, Object> report = com.infinitestack.reports.engine.flow.ExecutionContext.reportMetadata(
                 "R", 1, null, java.time.Instant.parse("2026-12-11T12:00:00Z"));
-        java.util.HashMap<String, Object> area = new java.util.HashMap<>(Map.of("ha", 1983.7628, "brl", 74863.0, "year", 2025, "code", "x"));
+        java.util.HashMap<String, Object> area = new java.util.HashMap<>(Map.of("ha", 1983.7628, "brl", 74863.0, "year", 2025, "code", "x", "tiny", -0.001));
         area.put("none", null);
         String html = render("[{{#report.number}}{{area.ha}}{{/report.number}}] [{{#report.number}}{{area.brl}}{{/report.number}}] "
-                + "[{{area.year}}] [{{#report.number}}{{area.code}}{{/report.number}}] [{{#report.number}}{{area.none}}{{/report.number}}]",
+                + "[{{area.year}}] [{{#report.number}}{{area.code}}{{/report.number}}] [{{#report.number}}{{area.none}}{{/report.number}}] "
+                + "[{{#report.number}}{{area.tiny}}{{/report.number}}]",
                 "", Map.of("report", report, "area", area));
-        assertTrue(html.contains("[1.983,76] [74.863] [2025] [x] []"), html);
+        assertTrue(html.contains("[1.983,76] [74.863] [2025] [x] [] [0]"), html);
     }
 
     @Test

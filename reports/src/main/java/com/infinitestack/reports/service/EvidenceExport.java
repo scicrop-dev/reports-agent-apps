@@ -58,6 +58,8 @@ public final class EvidenceExport {
     private static final List<String> INDEX_HEADER = List.of("Arquivo", "Tipo", "Origem no relatório", "Block", "Fonte",
             "Data da imagem ou camada", "Data da consulta", "Resolução ou escala", "Observação");
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** How deep inside object outputs images, layers and tables are looked for. */
+    private static final int MAX_DEPTH = 3;
 
     private EvidenceExport() {}
 
@@ -105,18 +107,29 @@ public final class EvidenceExport {
             Origin origin = new Origin(run.nodeId(), definition.map(BlockDefinition::name).orElse(run.blockId()), source,
                     dates(run.outputs(), definition), when(run.startedAt()), resolution(run.outputs()));
             for (Map.Entry<String, Object> output : run.outputs().entrySet()) {
-                Object value = output.getValue();
-                // A legend only says how a map was drawn: the map itself is the evidence.
-                if (value == null || output.getKey().endsWith("Legend")) continue;
-                String name = run.nodeId() + "-" + output.getKey();
                 boolean geometry = definition.flatMap(d -> d.output(output.getKey())).map(BlockPort::type)
                         .map(t -> t == DataType.GEOMETRY).orElse(false);
-                if (value instanceof String text && text.startsWith("data:image/")) {
-                    image(name, text, origin, output.getKey());
-                } else if (value instanceof Map<?, ?> map && (geometry || GEOJSON_TYPES.contains(String.valueOf(map.get("type"))))) {
-                    layer(name, map, origin, output.getKey());
-                } else if (value instanceof List<?> list && !list.isEmpty() && list.stream().allMatch(r -> r instanceof Map)) {
-                    table(name, list, origin, output.getKey());
+                value(run.nodeId() + "-" + output.getKey(), output.getKey(), output.getValue(), geometry, origin, 0);
+            }
+        }
+
+        /**
+         * One output, or a field inside an object output: a script returns everything inside one object
+         * (e.g. skillslab-python's result), and its map is evidence as much as a Block's.
+         */
+        private void value(String name, String port, Object value, boolean geometry, Origin origin, int depth) {
+            String key = port.substring(port.lastIndexOf('.') + 1);
+            // A legend only says how a map was drawn: the map itself is the evidence.
+            if (value == null || isLegend(key)) return;
+            if (value instanceof String text && text.startsWith("data:image/")) {
+                image(name, text, origin, port);
+            } else if (value instanceof Map<?, ?> map && (geometry || GEOJSON_TYPES.contains(String.valueOf(map.get("type"))))) {
+                layer(name, map, origin, port);
+            } else if (value instanceof List<?> list && !list.isEmpty() && list.stream().allMatch(r -> r instanceof Map)) {
+                table(name, list, origin, port);
+            } else if (value instanceof Map<?, ?> map && depth < MAX_DEPTH) {
+                for (Map.Entry<?, ?> field : map.entrySet()) {
+                    value(name + "-" + field.getKey(), port + "." + field.getKey(), field.getValue(), false, origin, depth + 1);
                 }
             }
         }
@@ -295,5 +308,10 @@ public final class EvidenceExport {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** How a map was drawn (legend, mapLegend...), not evidence. */
+    static boolean isLegend(String port) {
+        return port.equals("legend") || port.endsWith("Legend");
     }
 }
