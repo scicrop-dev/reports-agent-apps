@@ -24,4 +24,13 @@ public interface ReportBlock {
      * @return one entry per declared output
      */
     Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) throws Exception;
+
+    /**
+     * Whether these outputs say that the data is still being prepared somewhere else. The execution
+     * is then stored as WAITING, and the app runs this Block again, and the ones fed by it, until
+     * the answer is false. Such a Block is called many times for one execution: it must only ask.
+     */
+    default boolean pending(Map<String, Object> outputs) {
+        return false;
+    }
 }

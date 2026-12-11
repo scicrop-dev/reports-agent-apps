@@ -38,6 +38,8 @@ public final class TemplateScope {
         reportFields.put("executionId", new Field(DataType.NUMBER, "report"));
         reportFields.put("generatedAt", new Field(DataType.STRING, "report"));
         reportFields.put("generatedAtIso", new Field(DataType.DATETIME, "report"));
+        reportFields.put("number", new Field(DataType.STRING, "report: {{#report.number}}1983.76{{/report.number}} writes 1.983,76"));
+        reportFields.put("date", new Field(DataType.STRING, "report: {{#report.date}}2024-06-01{{/report.date}} writes 01/06/2024"));
         scope.namespaces.put(FlowDefinition.REPORT, reportFields);
         for (FlowNode node : flow.nodes()) {
             Optional<ReportBlock> block = registry.find(node.block());

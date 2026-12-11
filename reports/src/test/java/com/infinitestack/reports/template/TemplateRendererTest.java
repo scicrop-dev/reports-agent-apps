@@ -66,6 +66,20 @@ class TemplateRendererTest {
     }
 
     @Test
+    void reportNumberWritesPtBr() throws Exception {
+        Map<String, Object> report = com.infinitestack.reports.engine.flow.ExecutionContext.reportMetadata(
+                "R", 1, null, java.time.Instant.parse("2026-12-11T12:00:00Z"));
+        java.util.HashMap<String, Object> area = new java.util.HashMap<>(Map.of("ha", 1983.7628, "brl", 74863.0, "year", 2025, "code", "x", "tiny", -0.001, "day", "2024-06-01"));
+        area.put("none", null);
+        String html = render("[{{#report.number}}{{area.ha}}{{/report.number}}] [{{#report.number}}{{area.brl}}{{/report.number}}] "
+                + "[{{area.year}}] [{{#report.number}}{{area.code}}{{/report.number}}] [{{#report.number}}{{area.none}}{{/report.number}}] "
+                + "[{{#report.number}}{{area.tiny}}{{/report.number}}] [{{#report.date}}{{area.day}}{{/report.date}}] "
+                + "[{{#report.date}}{{area.code}}{{/report.date}}]",
+                "", Map.of("report", report, "area", area));
+        assertTrue(html.contains("[1.983,76] [74.863] [2025] [x] [] [0] [01/06/2024] [x]"), html);
+    }
+
+    @Test
     void aNullValuePrintsEmpty() throws Exception {
         java.util.HashMap<String, Object> inputs = new java.util.HashMap<>();
         inputs.put("name", null);
@@ -99,7 +113,7 @@ class TemplateRendererTest {
     @Test
     void variablesAreOfferedFromInputsAndBlockOutputs() {
         assertEquals(List.of("inputs.name", "report.name", "report.version", "report.executionId", "report.generatedAt",
-                        "report.generatedAtIso", "area.code", "area.details"),
+                        "report.generatedAtIso", "report.number", "report.date", "area.code", "area.details"),
                 scope.variables().stream().map(TemplateScope.Variable::path).toList());
     }
 }

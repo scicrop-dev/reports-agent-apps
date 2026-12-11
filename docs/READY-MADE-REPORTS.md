@@ -113,8 +113,11 @@ alterado a cópia, o diff mostra o que ele perderia; um merge automático fica f
 | 13 | `area-soil-aptitude` | Solo e aptidão agrícola | CAR, polígono **ou** GIS, `crop`, `season?` | `report-area`, `car-property` (opcional), `brgeo-municipalities`, `brgeo-soil-units`, `brgeo-soil-profiles`, `brgeo-zarc-risk`, `brgeo-zarc-cultivars`, `brweather-water-balance`, `brgeo-crop-production-history` | **1.0.0** |
 | 14 | `area-car-properties` | Imóveis do CAR na área | polígono, GIS **ou** CAR, `limit?` | `report-area`, `car-in-area`, `brgeo-municipalities`, `brgeo-biomes`, `brgeo-embargoes`, `car-data-reference` (opcional) | **1.0.0** |
 | 15 | `area-crop-calendar` | Calendário da safra do talhão (Sentinel-2 + Sentinel-1) | polígono, GIS **ou** CAR (um talhão), `from?`, `to?` | `report-area`, `car-property` (opcional), `cropcal-field-calendar` | **1.0.0**. Roda o is-crop-calendar no Skills Lab |
+| 16 | `car-perimeter-reconciliation` | Conciliação de perímetros (CAR x arquivo do cliente) | CAR, polígono ou GIS do cliente, **ou CAR e um deles**, `farmName?`, `baseDate?`, `skillsLabProject?` | `car-property`, `car-property-geometry`, `report-area`, `brgeo-municipalities`, `car-data-reference`, `car-in-area`, `car-property-map`, `skillslab-python` (todos opcionais) | **1.0.1**. Roda o perimeter-reconciliation no Skills Lab |
+| 17 | `land-use-history` | Uso do solo e histórico (informado x Sentinel x CAR) | polígono, GIS **ou** CAR, `farmName?`, `baseDate?`, `informedUse?`, `skillsLabProject?` | `report-area`, `car-property`, `skillslab-python`, `sathub-area-request`, `sathub-index-series` (2x), `sathub-latest-image` (2x) (todos menos o primeiro opcionais) | **1.1.1**. Roda o land-use-history no Skills Lab e pede a área ao Satellite Hub |
+| 18 | `environmental-territorial-overlaps` | Sobreposições ambientais e territoriais | polígono, GIS **ou** CAR, `farmName?`, `crop?` | `report-area`, `area-environmental-overlaps`, `brgeo-embargoes`, `brgeo-deter-alerts`, `brgeo-prodes`, `brgeo-municipalities`, `brgeo-biomes`; opcionais: `car-property`, `car-environmental-layers`, `brgeo-soil-units`, `brgeo-census-evidence`, `brgeo-crop-production`, `brgeo-crop-progress`, `brgeo-zarc-risk` | **1.0.0**. Precisa do CAR e do BR Geo com as bases de terras indígenas, quilombolas, unidades de conservação e hidrografia |
 
-Os prontos 2 a 15 usam o CSS comum `report-base.css` (o 1 mantém o seu). Um pronto só roda quando
+Os prontos 2 a 18 usam o CSS comum `report-base.css` (o 1 mantém o seu). Um pronto só roda quando
 **todos** os seus Blocks estão utilizáveis, inclusive os opcionais. Por isso os prontos só do CAR (1)
 e só do BR Geo (3) continuam existindo: rodam onde só há uma das fontes, e as adições da 1.1.0 de cada
 um ficaram dentro da sua fonte (o 1 ganhou só Blocks do CAR; o 3, só do BR Geo).
@@ -347,13 +350,51 @@ colheita, não identifica a cultura, fonte Planetary Computer). A primeira execu
 costuma sair "em andamento" (o cálculo leva de 4 a 7 min); a seguinte lê o resultado guardado. Precisa
 do is-crop-calendar instalado e liberado na instância ([INTEGRATIONS.md](INTEGRATIONS.md) §5).
 
-### 5.16 Ideias (não decididas)
+### 5.16 Conciliação de perímetros (`car-perimeter-reconciliation`, 1.0.1)
+
+Recebe `codImovel`, o perímetro do cliente (`gisDataset` ou `area`, que aceita arquivo KMZ, KML ou GeoJSON)
+**ou os dois**. Só com o perímetro, o script compara com o imóvel do CAR de maior sobreposição, e o
+relatório pede para confirmar. Só com o CAR,
+o perímetro adotado é o dele e o relatório diz que não houve conferência com outra fonte. Seções:
+localização, mapa com os dois limites, quadro de áreas (referência: área calculada do CAR), divergências
+com os trechos numerados, imóveis do CAR no perímetro do cliente e fontes. O mapa e a medição vêm do script
+`perimeter-reconciliation` (repo `infinitestack-agent-scripts`, com a instalação no README), pelo
+`skillslab-python`; `skillsLabProject` é o id do projeto onde ele está. Se o script não responder ou o
+arquivo não puder ser lido, o relatório diz "Comparação não realizada", e não que não há divergência.
+
+### 5.17 Uso do solo e histórico (`land-use-history`, 1.1.1)
+
+Compara o uso informado pelo cliente (`informedUse`, ex.: `lavoura=500; pastagem=1.200`), o mapa anual do
+Sentinel-2 e o declarado no CAR. Traz a evolução desde 2017, os mapas do primeiro e do último ano, as mudanças
+a verificar, a evolução do NDVI e do NDMI, a última imagem e, com `baseDate`, a da data-base, as duas com mapa
+e histograma dos índices. A evolução vem do Satellite Hub: até 5 anos para fazendas já processadas nele. Uma área
+que ainda não está lá é pedida pelo próprio relatório (`sathub-area-request`, últimos 12 meses): a seção sai como
+"em processamento" e a execução se completa sozinha. Entram as áreas com pelo menos metade dentro da área
+analisada, para uma vizinha que só encosta não entrar. As imagens não dependem do cadastro. O uso do solo vem do script `land-use-history` (repo
+`infinitestack-agent-scripts`), pelo `skillslab-python`; sem ele, o relatório diz que o uso não foi analisado.
+O mapa é o 10m Annual Land Use Land Cover (CC BY 4.0), que não separa mata nativa de silvicultura, nem pastagem
+de campo nativo. O MapBiomas não é consultado: em 09/12/2026 o download público estava suspenso, e o acesso era
+só pelo Google Earth Engine.
+
+### 5.18 Sobreposições ambientais e territoriais (`environmental-territorial-overlaps`, 1.0.0)
+
+Cruza a área com todas as bases do BR Geo que têm limite e com a APP, a Reserva Legal e a hidrografia declaradas
+no CAR. Traz o quadro com hectares e percentual por base, o mapa com os **pontos para verificação** numerados (os
+mesmos números da tabela, com coordenada), o mapa de água e áreas declaradas, as áreas protegidas a até 10 km, o
+contexto (município, bioma, solo, Censo 2017, PAM, CONAB e, com `crop`, ZARC) e a data de cada fonte. O quadro, os
+mapas e as datas vêm do `area-environmental-overlaps` ([BLOCKS.md](BLOCKS.md) §3).
+
+O relatório separa "não encontrada" de "não consultada": base sem carga, carregada em parte, sem monitoramento do
+INPE na área ou área sem CAR saem com esse texto, nunca como zero. O texto é neutro: sobreposição é ponto a
+verificar, sem conclusão sobre regularidade.
+
+### 5.19 Ideias (não decididas)
 
 Possibilidades levantadas para conversar com o produto. **Nenhuma está decidida nem priorizada.**
 
 - Laudo de conformidade do Código Florestal (déficit/excedente de Reserva Legal e APP pelo módulo
   fiscal e bioma), quando houver Blocks com as regras.
-- Terras indígenas e unidades de conservação no dossiê de crédito, quando houver Blocks dessas bases.
+- Terras indígenas e unidades de conservação no dossiê de crédito (o `area-environmental-overlaps` já mede).
 - Relatórios com um script Python do Skills Lab (`skillslab-python`), como estimativa de
   produtividade, quando houver o workflow liberado.
 - Chuva comparada com a média histórica (anomalia de chuva), quando o BR Weather guardar a climatologia

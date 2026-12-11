@@ -140,6 +140,95 @@ class ReadyMadeReportsValidityTest {
         }
     }
 
+    /** The reconciliation takes the CAR code, the client's perimeter or both, and never calls a missing comparison "no divergence". */
+    @Test
+    void reconciliationSaysWhatItComparedForEachInput() throws Exception {
+        String both = reconciliation(false, true, true, true);
+        assertTrue(both.contains("Divergências de limites") && both.contains("se é do imóvel e falta no CAR ou está em outro CAR"), both);
+        assertFalse(both.contains("maior sobreposição"), both);
+
+        String polygonOnly = reconciliation(false, false, true, true);
+        assertTrue(polygonOnly.contains("Divergências de limites") && polygonOnly.contains("maior sobreposição"), polygonOnly);
+        assertTrue(polygonOnly.contains("(localizado pelo perímetro)"), polygonOnly);
+
+        String carOnly = reconciliation(false, true, false, true);
+        assertTrue(carOnly.contains("O perímetro adotado é o próprio limite do CAR"), carOnly);
+        assertFalse(carOnly.contains("Divergências de limites") || carOnly.contains("Comparação não realizada"), carOnly);
+
+        assertTrue(reconciliation(false, true, true, false).contains("Comparação não realizada"), "no script, both");
+        assertTrue(reconciliation(false, false, true, false).contains("Comparação não realizada"), "no script, polygon");
+        assertTrue(reconciliation(true, false, true, false).contains("Nenhum imóvel do CAR foi encontrado"), "no CAR there");
+        assertTrue(reconciliation(false, false, false, true).contains("Informe o código do CAR"), "nothing given");
+    }
+
+    /** Without the script, the land use report says it was not analysed, never that nothing changed. */
+    @Test
+    void landUseSaysWhenItWasNotAnalysed() throws Exception {
+        String full = render("land-use-history", false, true, false, true);
+        assertTrue(full.contains("Quadro de uso do solo") && full.contains("Mudanças a verificar"), full);
+        assertTrue(full.contains("MapBiomas: base não consultada"), full);
+        assertFalse(full.contains("Uso do solo não analisado"), full);
+
+        String noScript = render("land-use-history", false, true, false, false);
+        assertTrue(noScript.contains("Uso do solo não analisado"), noScript);
+        assertFalse(noScript.contains("Nenhuma mudança"), noScript);
+    }
+
+    /** While Satellite Hub processes the farm, the section says so instead of showing an empty chart. */
+    @Test
+    void landUseSaysWhenTheEvolutionIsStillBeingProcessed() throws Exception {
+        String registered = render("land-use-history", false, true, false, true);
+        assertTrue(registered.contains("Evolução do NDVI") && registered.contains("Fazenda Exemplo"), registered);
+        assertTrue(registered.contains("Histograma do NDVI"), registered);
+        assertFalse(registered.contains("Em processamento") || registered.contains("Imagem da data-base"), registered);
+
+        String missing = render("land-use-history", true, true, false, true);
+        assertTrue(missing.contains("Em processamento no Satellite Hub") && missing.contains("Relatório parcial"), missing);
+        assertFalse(missing.contains("Evolução do NDVI") || missing.contains("não responderam"), missing);
+    }
+
+    /** A base that was not loaded, or does not cover the area, is never reported as "not found". */
+    @Test
+    void overlapsTellNotConsultedFromNotFound() throws Exception {
+        String full = render("environmental-territorial-overlaps", false, true, false, false);
+        assertTrue(full.contains("Terra Exemplo") && full.contains("só coordenada") && full.contains("Rio Exemplo"), full);
+        assertTrue(full.contains("não encontrada") && full.contains("sem limite definido"), full);
+        assertTrue(full.contains("<td>Degradação</td>") && !full.contains("DEGRADACAO"), full);
+
+        String bare = render("environmental-territorial-overlaps", true, false, true, false);
+        assertTrue(bare.contains("base não carregada: não consultada") && bare.contains("nenhum CAR na área"), bare);
+        assertTrue(bare.contains("carregada em parte") && bare.contains("não monitora esta área"), bare);
+        assertFalse(bare.contains("não encontrada") || bare.contains("nenhum mapeado"), bare);
+        assertTrue(bare.contains("A base de embargos do IBAMA não está completa"), bare);
+        assertTrue(bare.contains("não estão todas carregadas") && !bare.contains("Nenhuma encontrada a até"), bare);
+        assertFalse(bare.contains("Nenhum termo de embargo") || bare.contains("O IBGE não publicou lavouras"), bare);
+    }
+
+    private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
+        return render("car-perimeter-reconciliation", bare, withCar, withPolygon, withScript);
+    }
+
+    private String render(String id, boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
+        List<ReportBlock> blocks = new ArrayList<>(CarBlockContractStubs.all(bare));
+        blocks.addAll(GeoBlockContractStubs.all(bare));
+        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
+        Map<String, Object> values = new HashMap<>();
+        for (InputDefinition input : report.inputs()) {
+            boolean filled = switch (input.name()) {
+                case "codImovel" -> withCar;
+                case "area" -> withPolygon;
+                case "skillsLabProject" -> withScript;
+                default -> false;
+            };
+            values.put(input.name(), filled ? sampleValue(input) : null);
+        }
+        FlowRun run = executor.run(new FlowValidator(new BlockRegistry(blocks), limits).validate(report.flow(), report.inputs()), values,
+                new ExecutionMetadata(42L, 1, 1, "u", "USER"));
+        assertTrue(run.completed(), String.valueOf(run.failure()));
+        return templates.render(report.name(), report.templateHtml(), report.templateCss(), report.page(), run.context().templateModel(
+                ExecutionContext.reportMetadata(report.name(), 1, 42L, Instant.parse("2026-10-26T13:00:00Z"))));
+    }
+
     /** The BR Geo sections of the complete laudo: the alert and the "not monitored" branches. */
     private static void checkCompleteLaudo(String text, boolean bare, String label) {
         if (bare) {

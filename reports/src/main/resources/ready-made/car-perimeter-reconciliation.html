@@ -1,0 +1,130 @@
+<div class="running-header">
+  <span class="rh-title">Conciliação de perímetros</span>
+  <span class="rh-code">{{#property.codImovel}}{{property.codImovel}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.codImovel}}{{/compare.hasResult}}{{^compare.hasResult}}{{client.label}}{{/compare.hasResult}}{{/property.codImovel}}</span>
+</div>
+
+<div class="cover">
+  <div class="cover-kicker">Ficha geoespacial do imóvel rural</div>
+  <h1>{{#inputs.farmName}}{{inputs.farmName}}{{/inputs.farmName}}{{^inputs.farmName}}Conciliação de perímetros{{/inputs.farmName}}</h1>
+  <p class="cover-sub">{{#property.codImovel}}{{property.municipality}} / {{property.uf}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.municipality}} / {{compare.result.car.uf}}{{/compare.hasResult}}{{^compare.hasResult}}{{#municipalities.main}}{{name}} / {{uf}}{{/municipalities.main}}{{/compare.hasResult}}{{/property.codImovel}}</p>
+  <table class="meta">
+    <tr><th>Código do CAR</th><td>{{#property.codImovel}}<span class="code">{{property.codImovel}}</span>{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}<span class="code">{{compare.result.car.codImovel}}</span> (localizado pelo perímetro){{/compare.hasResult}}{{^compare.hasResult}}{{#inputs.codImovel}}{{inputs.codImovel}} (não encontrado na base){{/inputs.codImovel}}{{^inputs.codImovel}}não informado{{/inputs.codImovel}}{{/compare.hasResult}}{{/property.codImovel}}</td></tr>
+    <tr><th>Data-base da avaliação</th><td>{{#inputs.baseDate}}{{inputs.baseDate}}{{/inputs.baseDate}}{{^inputs.baseDate}}não informada{{/inputs.baseDate}}</td></tr>
+    <tr><th>Perímetro do cliente</th><td>{{#client.source}}{{#client.isGis}}dado GIS <strong>{{client.gisDatasetName}}</strong>{{#client.gisFeatureId}}, feição {{client.gisFeatureId}}{{/client.gisFeatureId}}{{/client.isGis}}{{^client.isGis}}polígono informado na geração{{/client.isGis}}{{/client.source}}{{^client.source}}{{#inputs.gisDataset}}informado, mas não pôde ser lido{{/inputs.gisDataset}}{{^inputs.gisDataset}}{{#inputs.area}}informado, mas não pôde ser lido{{/inputs.area}}{{^inputs.area}}não recebido; o perímetro adotado é o do CAR{{/inputs.area}}{{/inputs.gisDataset}}{{/client.source}}</td></tr>
+    <tr><th>Emitido em</th><td>{{report.generatedAt}}</td></tr>
+    <tr><th>Execução</th><td>{{#report.executionId}}nº {{report.executionId}} (versão {{report.version}} do relatório){{/report.executionId}}{{^report.executionId}}Prévia, não registrada no histórico{{/report.executionId}}</td></tr>
+  </table>
+  {{#property.removed}}<p class="alert">Este imóvel foi removido da base do SICAR{{#property.removedAt}} em {{property.removedAt}}{{/property.removedAt}}. O limite do CAR é o da última versão conhecida.</p>{{/property.removed}}
+  {{^inputs.codImovel}}{{^inputs.gisDataset}}{{^inputs.area}}<p class="alert">Informe o código do CAR, o perímetro do cliente ou os dois: sem nenhum deles não há imóvel para analisar.</p>{{/inputs.area}}{{/inputs.gisDataset}}{{/inputs.codImovel}}
+  {{#compare.hasResult}}{{#compare.result.autoCar}}<p class="alert">O código do CAR não foi informado. A comparação usa o imóvel com maior sobreposição com o perímetro do cliente; confirme se é o imóvel avaliado. Se o perímetro reunir mais de um CAR, os demais aparecem na tabela de imóveis, e a área deles conta como "só no cliente".</p>{{/compare.result.autoCar}}{{/compare.hasResult}}
+  <p class="note">Documento de apoio à caracterização e à vistoria: não estima valor nem conclui sobre regularidade fundiária ou ambiental.</p>
+</div>
+
+<div class="section">
+  <h2><span class="num">1</span> Localização</h2>
+  <table class="kv">
+    <tr><th>Coordenada de referência (dentro do imóvel)</th><td>{{#property.codImovel}}latitude {{car.centroidLat}}, longitude {{car.centroidLon}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}latitude {{compare.result.car.lat}}, longitude {{compare.result.car.lon}}{{/compare.hasResult}}{{^compare.hasResult}}{{#client.source}}latitude {{client.centroidLat}}, longitude {{client.centroidLon}}{{/client.source}}{{/compare.hasResult}}{{/property.codImovel}}</td></tr>
+    <tr><th>Municípios</th><td>{{#municipalities.municipalities}}{{name}}/{{uf}} ({{#report.number}}{{percentOfArea}}{{/report.number}}%)<br>{{/municipalities.municipalities}}{{^municipalities.municipalities}}{{#property.codImovel}}{{property.municipality}}/{{property.uf}}, conforme o CAR{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.municipality}}/{{compare.result.car.uf}}, conforme o CAR{{/compare.hasResult}}{{^compare.hasResult}}não consultado{{/compare.hasResult}}{{/property.codImovel}}{{/municipalities.municipalities}}</td></tr>
+    <tr><th>Situação no CAR</th><td>{{#property.codImovel}}{{property.statusLabel}}{{#property.condition}} ({{property.condition}}){{/property.condition}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.statusLabel}}{{#compare.result.car.condition}} ({{compare.result.car.condition}}){{/compare.result.car.condition}}{{/compare.hasResult}}{{^compare.hasResult}}-{{/compare.hasResult}}{{/property.codImovel}}</td></tr>
+    <tr><th>Versão do limite no CAR</th><td>{{#property.codImovel}}vigente desde {{property.versionSince}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}vigente desde {{compare.result.car.versionSince}}{{/compare.hasResult}}{{^compare.hasResult}}-{{/compare.hasResult}}{{/property.codImovel}}{{#carRef.latestPublishedAt}}; base do SICAR publicada até {{carRef.latestPublishedAt}}{{/carRef.latestPublishedAt}}</td></tr>
+    <tr><th>Origem do perímetro</th><td>{{#client.source}}fornecido pelo cliente; não confirmado em campo{{/client.source}}{{^client.source}}{{#inputs.gisDataset}}arquivo do cliente não lido; os dados abaixo são só do CAR{{/inputs.gisDataset}}{{^inputs.gisDataset}}{{#inputs.area}}arquivo do cliente não lido; os dados abaixo são só do CAR{{/inputs.area}}{{^inputs.area}}recuperado da base do CAR; não confirmado em campo{{/inputs.area}}{{/inputs.gisDataset}}{{/client.source}}</td></tr>
+  </table>
+</div>
+
+<div class="section">
+  <h2><span class="num">2</span> Mapa de conciliação</h2>
+  {{#compare.hasResult}}
+  {{#compare.result.disjoint}}<p class="alert">Os dois perímetros não se sobrepõem. Confira se o código do CAR e o arquivo do cliente são do mesmo imóvel e se as coordenadas do arquivo estão corretas.</p>{{/compare.result.disjoint}}
+  <div class="map-block">
+    <img class="map" src="{{compare.result.map}}" alt="Limite do CAR e perímetro do cliente">
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background-color: #b71c1c;"></span> Limite do CAR</span>
+      <span class="legend-item"><span class="swatch" style="background-color: #1565c0;"></span> Limite do cliente</span>
+      <span class="legend-item"><span class="swatch" style="background-color: #c8dccd;"></span> Área em comum</span>
+      <span class="legend-item"><span class="swatch" style="background-color: #f57c00;"></span> Só no CAR</span>
+      <span class="legend-item"><span class="swatch" style="background-color: #7e57c2;"></span> Só no cliente</span>
+    </div>
+  </div>
+  <p class="note">Os números identificam os trechos da seção 4. Onde os limites coincidem, a linha do cliente é desenhada sobre a do CAR.</p>
+  {{/compare.hasResult}}
+  {{^compare.hasResult}}
+  {{#client.source}}{{#inputs.codImovel}}<p class="alert">Comparação não realizada nesta execução: o código do CAR não foi encontrado na base, ou o script de conciliação não foi configurado ou não respondeu. Isto não significa ausência de divergência.</p>{{/inputs.codImovel}}{{^inputs.codImovel}}{{^inClient.hasProperties}}{{#inClient.count}}<p class="alert">Nenhum imóvel do CAR foi encontrado no perímetro do cliente, na base consultada. Não há limite do CAR para comparar.</p>{{/inClient.count}}{{/inClient.hasProperties}}{{#inClient.hasProperties}}<p class="alert">Comparação não realizada nesta execução: o script de conciliação não foi configurado ou não respondeu. Isto não significa ausência de divergência. Os imóveis do CAR nessa área estão na tabela adiante.</p>{{/inClient.hasProperties}}{{^inClient.count}}<p class="alert">Comparação não realizada nesta execução: a base do CAR não foi consultada ou está indisponível.</p>{{/inClient.count}}{{/inputs.codImovel}}{{/client.source}}
+  {{^client.source}}{{#inputs.gisDataset}}<p class="alert">Comparação não realizada nesta execução: o perímetro do cliente foi informado, mas não pôde ser lido. Isto não significa ausência de divergência.</p>{{/inputs.gisDataset}}{{^inputs.gisDataset}}{{#inputs.area}}<p class="alert">Comparação não realizada nesta execução: o perímetro do cliente foi informado, mas não pôde ser lido. Isto não significa ausência de divergência.</p>{{/inputs.area}}{{^inputs.area}}{{#property.codImovel}}<p>O perímetro adotado é o próprio limite do CAR, porque não foi recebido outro arquivo. A convergência é de 100% por definição: não houve conferência com uma segunda fonte.</p>{{/property.codImovel}}{{^property.codImovel}}<p class="alert">Sem imóvel: o código do CAR não foi informado ou não foi encontrado na base.</p>{{/property.codImovel}}{{/inputs.area}}{{/inputs.gisDataset}}{{/client.source}}
+  {{#carMap.image}}<div class="map-block"><img class="map" src="{{carMap.image}}" alt="Mapa do imóvel no CAR"><div class="legend">Somente o limite e as camadas declaradas no CAR</div></div>{{/carMap.image}}
+  {{/compare.hasResult}}
+</div>
+
+<div class="section">
+  <h2><span class="num">3</span> Quadro de áreas</h2>
+  <p><strong>Referência de comparação:</strong> área calculada do limite do CAR.</p>
+  <table class="grid">
+    <thead><tr><th>Fonte</th><th class="r">Área (ha)</th><th class="r">Diferença (ha)</th><th class="r">Diferença (%)</th><th>Observação</th></tr></thead>
+    <tbody>
+    {{#compare.hasResult}}
+      <tr><td>CAR, calculada do limite</td><td class="r">{{#report.number}}{{compare.result.carHa}}{{/report.number}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
+      {{#compare.result.hasDeclared}}<tr><td>CAR, declarada</td><td class="r">{{#report.number}}{{compare.result.declaredHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.declaredDifferenceHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.declaredDifferencePct}}{{/report.number}}</td><td>informada no cadastro</td></tr>{{/compare.result.hasDeclared}}
+      <tr><td>Arquivo do cliente, calculada</td><td class="r">{{#report.number}}{{compare.result.clientHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.differenceHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.differencePct}}{{/report.number}}</td><td>{{client.label}}</td></tr>
+    {{/compare.hasResult}}
+    {{^compare.hasResult}}
+      {{#property.codImovel}}<tr><td>CAR, calculada do limite</td><td class="r">{{#report.number}}{{car.areaHa}}{{/report.number}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
+      <tr><td>CAR, declarada</td><td class="r">{{#report.number}}{{property.declaredAreaHa}}{{/report.number}}</td><td class="r">-</td><td class="r">{{#report.number}}{{property.areaDifferencePct}}{{/report.number}}</td><td>informada no cadastro</td></tr>{{/property.codImovel}}
+      {{#client.source}}<tr><td>Arquivo do cliente, calculada</td><td class="r">{{#report.number}}{{client.areaHa}}{{/report.number}}</td><td class="r">não medida</td><td class="r">não medida</td><td>{{client.label}}</td></tr>{{/client.source}}
+    {{/compare.hasResult}}
+    </tbody>
+  </table>
+</div>
+
+{{#compare.hasResult}}
+<div class="section">
+  <h2><span class="num">4</span> Divergências de limites</h2>
+  <table class="highlights">
+    <tr>
+      <td class="highlight"><div class="hl-label">Em comum</div><div class="hl-value">{{#report.number}}{{compare.result.commonHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.commonPctOfCar}}{{/report.number}}% do CAR; {{#report.number}}{{compare.result.commonPctOfClient}}{{/report.number}}% do cliente</div></td>
+      <td class="highlight"><div class="hl-label">Só no CAR</div><div class="hl-value">{{#report.number}}{{compare.result.onlyCarHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.onlyCarPct}}{{/report.number}}% do limite do CAR</div></td>
+      <td class="highlight"><div class="hl-label">Só no cliente</div><div class="hl-value">{{#report.number}}{{compare.result.onlyClientHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.onlyClientPct}}{{/report.number}}% do perímetro do cliente</div></td>
+    </tr>
+  </table>
+  {{#compare.result.hasPieces}}
+  <table class="grid">
+    <thead><tr><th>Trecho</th><th>Onde está</th><th class="r">Área (ha)</th><th>Coordenada (lat, lon)</th><th>O que confirmar</th></tr></thead>
+    <tbody>
+    {{#compare.result.pieces}}
+      <tr><td>{{number}}</td><td>{{#onlyCar}}só neste CAR{{/onlyCar}}{{#onlyClient}}só no cliente{{/onlyClient}}</td><td class="r">{{#report.number}}{{areaHa}}{{/report.number}}</td><td class="code">{{lat}}, {{lon}}</td><td>{{#onlyCar}}se a área integra o imóvel avaliado{{/onlyCar}}{{#onlyClient}}se é do imóvel e falta no CAR ou está em outro CAR{{/onlyClient}}</td></tr>
+    {{/compare.result.pieces}}
+    </tbody>
+  </table>
+  {{#compare.result.truncated}}<p class="note">Lista com os maiores trechos, de um total de {{compare.result.pieceCount}}. Os totais acima consideram todos.</p>{{/compare.result.truncated}}
+  {{/compare.result.hasPieces}}
+  {{^compare.result.hasPieces}}<p class="ok">Nenhum trecho divergente a partir de {{#report.number}}{{compare.result.minPieceHa}}{{/report.number}} ha.</p>{{/compare.result.hasPieces}}
+  <p class="note">São listados os trechos a partir de {{#report.number}}{{compare.result.minPieceHa}}{{/report.number}} ha; os menores não aparecem na tabela, mas entram nos totais acima.</p>
+  <p class="note">Áreas totais parecidas podem esconder limites diferentes: por isso os excedentes de cada lado são medidos separadamente. Trechos estreitos ao longo da divisa podem vir só da precisão do desenho.</p>
+</div>
+{{/compare.hasResult}}
+
+{{#client.source}}
+<div class="section">
+  <h2>Imóveis do CAR dentro do perímetro do cliente</h2>
+  {{#inClient.properties}}{{#-first}}
+  <table class="grid">
+    <thead><tr><th>Imóvel</th><th>Situação</th><th class="r">No perímetro (ha)</th><th class="r">% do perímetro</th><th class="r">% do imóvel</th></tr></thead>
+    <tbody>
+  {{/-first}}
+      <tr><td class="code">{{codImovel}}</td><td>{{statusLabel}}</td><td class="r">{{#report.number}}{{overlapHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{overlapPctOfArea}}{{/report.number}}</td><td class="r">{{#report.number}}{{overlapPctOfProperty}}{{/report.number}}</td></tr>
+  {{#-last}}
+    </tbody>
+  </table>
+  <p class="note">Inclui o imóvel comparado, quando houver. Outros códigos indicam que o perímetro do cliente também alcança imóveis vizinhos ou reúne mais de um cadastro.{{#inClient.truncated}} Lista cortada nos 50 maiores.{{/inClient.truncated}}</p>
+  {{/-last}}{{/inClient.properties}}
+  {{^inClient.properties}}{{#inClient.count}}<p class="alert">Nenhum imóvel vigente do CAR corta o perímetro do cliente.</p>{{/inClient.count}}{{^inClient.count}}<p class="empty">Base não consultada ou indisponível nesta execução.</p>{{/inClient.count}}{{/inClient.properties}}
+</div>
+{{/client.source}}
+
+<div class="section">
+  <h2>Fontes e limitações</h2>
+  <ul class="sources">
+    <li>Limite do CAR: SICAR, carregado pelo car-agent-app{{#carRef.latestPublishedAt}}, publicação até {{carRef.latestPublishedAt}}{{/carRef.latestPublishedAt}}. Informação autodeclaratória.</li>
+    <li>Perímetro do cliente: {{#client.source}}{{client.label}}, lido em {{report.generatedAt}}, {{client.vertices}} vértices. A data de elaboração do arquivo deve ser confirmada com o cliente.{{/client.source}}{{^client.source}}{{#inputs.gisDataset}}informado, mas não lido.{{/inputs.gisDataset}}{{^inputs.gisDataset}}{{#inputs.area}}informado, mas não lido.{{/inputs.area}}{{^inputs.area}}não recebido.{{/inputs.area}}{{/inputs.gisDataset}}{{/client.source}}</li>
+    <li>Áreas em hectares, com cálculo geodésico em SIRGAS 2000. Podem diferir da área em projeção UTM de plantas e memoriais.</li>
+    <li>Matrícula e memorial descritivo não são analisados neste relatório.</li>
+  </ul>
+</div>

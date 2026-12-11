@@ -562,6 +562,7 @@
                             <button class="btn" id="btn-preview">Preview</button>
                             <button class="btn-secondary" id="btn-preview-pdf">PDF</button>
                             <button class="btn-secondary" id="btn-execute" title="Runs and stores the execution in the history">Execute</button>
+                            <button class="btn-secondary" id="btn-clear-inputs" title="Empties every field above">Clear fields</button>
                             <span class="spinner hidden" id="run-spinner"></span>
                         </div>
                         <p class="hint">Preview and PDF store nothing. Execute keeps the execution, its outputs and the versions used.</p>
@@ -569,6 +570,7 @@
                     <div>
                         <div id="run-result"></div>
                         <div id="preview-empty" class="placeholder">Run a preview to see the report here.</div>
+                        <div id="preview-loading" class="placeholder hidden"><span class="spinner"></span> Loading the report...</div>
                         <iframe id="preview-frame" class="hidden" sandbox="" title="Report preview"></iframe>
                     </div>
                 </div>
@@ -655,6 +657,7 @@
 <script th:src="@{${pluginAssetsPath} + '/app/flow-editor.js'}"></script>
 <script th:src="@{${pluginAssetsPath} + '/app/flow-graph.js'}"></script>
 <script th:src="@{${pluginAssetsPath} + '/app/template-editor.js'}"></script>
+<script th:src="@{${pluginAssetsPath} + '/app/geo-file.js'}"></script>
 <script th:src="@{${pluginAssetsPath} + '/app/reports.js'}"></script>
 </body>
 </html>

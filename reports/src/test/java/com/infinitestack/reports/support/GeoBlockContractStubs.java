@@ -3,6 +3,7 @@ package com.infinitestack.reports.support;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -17,6 +18,8 @@ import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.infinitestack.reports.blocks.brgeo.BrGeoBiomesBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCensusEvidenceBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProductionHistoryBlock;
@@ -30,6 +33,7 @@ import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexAnomalyBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexCompareBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProgressBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
+import com.infinitestack.reports.blocks.brgeo.EnvironmentalOverlapsBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherDailyBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherRainfallBlockAccess;
 import com.infinitestack.reports.blocks.brweather.DailyBarChart;
@@ -44,7 +48,9 @@ import com.infinitestack.reports.blocks.isgeosam.IsGeoSamFieldCandidatesBlock;
 import com.infinitestack.reports.blocks.isgeosam.IsGeoSamSettings;
 import com.infinitestack.reports.blocks.sathub.IndexSeriesChart;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexSeriesBlock;
+import com.infinitestack.reports.blocks.sathub.SatelliteHubAreaRequestBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubLatestImageBlock;
+import com.infinitestack.reports.blocks.skillslab.SkillsLabPythonBlock;
 import com.infinitestack.reports.engine.block.BlockDefinition;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
 import com.infinitestack.reports.engine.block.ReportBlock;
@@ -60,6 +66,7 @@ public final class GeoBlockContractStubs {
 
     public static List<ReportBlock> all(boolean bare) {
         return List.of(
+                stub("area-environmental-overlaps", in -> overlaps(bare)),
                 stub("brgeo-municipalities", in -> bare
                         ? map("municipalities", List.of(), "count", 0, "main", null, "mainIbgeCode", null, "mainUf", null, "areaHa", 0.0, "edition", 2025)
                         : map("municipalities", List.of(
@@ -83,11 +90,11 @@ public final class GeoBlockContractStubs {
                         ? map("alerts", List.of(), "byClass", List.of(), "count", 0, "totalOverlapHa", 0.0, "lastAlertDate", null,
                                 "monitored", false, "coverage", List.of(coverage("deter_amz", "DETER Amazonia", "Amazônia", false, true, null)),
                                 "truncated", false)
-                        : map("alerts", List.of(map("viewDate", "2026-09-15", "className", "DESMATAMENTO_CR", "product", "deter_amz",
+                        : map("alerts", List.of(map("viewDate", "2026-09-15", "className", "DESMATAMENTO_CR", "classLabel", "Desmatamento (corte raso)", "product", "deter_amz",
                                         "productName", "DETER Amazonia", "overlapHa", 6.38, "satellite", "AMAZONIA-1", "sensor", "WFI")),
                                 "byClass", List.of(
-                                        map("className", "DESMATAMENTO_CR", "count", 3, "overlapHa", 21.4, "firstDate", "2019-08-01", "lastDate", "2026-09-15"),
-                                        map("className", "DEGRADACAO", "count", 1, "overlapHa", 9.93, "firstDate", "2026-07-27", "lastDate", "2026-07-27")),
+                                        map("className", "DESMATAMENTO_CR", "classLabel", "Desmatamento (corte raso)", "count", 3, "overlapHa", 21.4, "firstDate", "2019-08-01", "lastDate", "2026-09-15"),
+                                        map("className", "DEGRADACAO", "classLabel", "Degradação", "count", 1, "overlapHa", 9.93, "firstDate", "2026-07-27", "lastDate", "2026-07-27")),
                                 "count", 4, "totalOverlapHa", 31.33, "lastAlertDate", "2026-09-15", "monitored", true,
                                 "coverage", List.of(coverage("deter_amz", "DETER Amazonia", "Amazônia", true, true, null)), "truncated", false)),
                 stub("brgeo-prodes", in -> bare
@@ -108,8 +115,10 @@ public final class GeoBlockContractStubs {
                                         map("product", "Milho (em grão)", "plantedHa", 120000.0, "harvestedHa", 120000.0, "quantity", 744000.0,
                                                 "quantityUnit", "Toneladas", "yieldKgHa", 6200.0, "valueThousandBrl", 669600.0, "shareOfHarvestedPercent", 27.6)),
                                 "count", 2, "totalHarvestedHa", 434800.0, "totalValueThousandBrl", 2998000.0, "truncated", false, "uf", "MT")),
+                stub("sathub-area-request", in -> map("geometry", in.get("geometry"), "status", bare ? "QUEUED" : "DONE", "pending", bare,
+                        "preview", false, "failed", false, "message", null, "from", "2025-10-26", "to", "2026-10-26")),
                 stub("sathub-index-series", in -> indexSeries(bare)),
-                stub("sathub-latest-image", in -> latestImage(bare)),
+                stub("sathub-latest-image", in -> latestImage(bare || Boolean.TRUE.equals(in.get("onlyWithUntil")) && in.get("until") == null)),
                 stub("isgeosam-field-candidates", in -> fieldCandidates(bare)),
                 stub("cropcal-field-calendar", in -> cropCalendar(bare)),
                 stub("brgeo-zarc-risk", in -> zarc(bare)),
@@ -124,7 +133,24 @@ public final class GeoBlockContractStubs {
                 stub("brgeo-crop-production-history", in -> cropProductionHistory(bare, in)),
                 stub("brgeo-zarc-cultivars", in -> zarcCultivars(bare)),
                 stub("sathub-index-compare", in -> indexCompare(bare)),
-                stub("sathub-index-anomaly", in -> indexAnomaly(bare)));
+                stub("sathub-index-anomaly", in -> indexAnomaly(bare)),
+                stub("skillslab-python", in -> skillsLab(in)));
+    }
+
+    /** What the script of a workflow printed in a real run over made-up data: skillslab/&lt;workflow&gt;-result.json. */
+    private static Map<String, Object> skillsLab(Map<String, Object> inputs) {
+        Object workflow = inputs.get("workflow");
+        try (InputStream in = GeoBlockContractStubs.class.getResourceAsStream("/skillslab/" + workflow + "-result.json")) {
+            if (in == null) throw new IllegalArgumentException("no sample result for workflow " + workflow);
+            // like the script: nothing to compare without the client's perimeter, and the CAR is found when not given
+            Map<String, Object> result = inputs.get("geometry") == null ? null
+                    : new ObjectMapper().readValue(in, new TypeReference<LinkedHashMap<String, Object>>() {});
+            if (result != null && result.containsKey("autoCar")) result.put("autoCar", inputs.get("text") == null);
+            return map("result", result, "hasResult", result != null, "status", "SUCCESS",
+                    "triggerId", "sample", "log", "", "durationSeconds", 3.2);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Full: soy in Querência with two rows. Bare: the crop is not zoned there. */
@@ -251,7 +277,8 @@ public final class GeoBlockContractStubs {
                     "image", tinyPng(0x2e7d32 + 0x101000 * i), "mean", mean, "min", -0.05, "max", 0.91, "stddev", 0.12,
                     "p10", Math.round((mean - 0.18) * 1e4) / 1e4, "p50", Math.round((mean + 0.02) * 1e4) / 1e4,
                     "p90", Math.round((mean + 0.14) * 1e4) / 1e4, "validPixels", 38211, "validPercent", 97.4,
-                    "rangeMin", "ndmi".equals(defs[i][0]) ? -1.0 : 0.0, "rangeMax", 1.0);
+                    "rangeMin", "ndmi".equals(defs[i][0]) ? -1.0 : 0.0, "rangeMax", 1.0,
+                    "histogram", tinyPng(0x2e7d32));
             item.put("legend", legend);
             indices.add(item);
         }
@@ -622,9 +649,11 @@ public final class GeoBlockContractStubs {
 
     /** The real definitions, so a stub can never drift from the Block it stands for. */
     public static final Map<String, BlockDefinition> REAL = Stream.of(
+                    new SkillsLabPythonBlock(null), new EnvironmentalOverlapsBlock(null),
                     new BrGeoMunicipalitiesBlock(null), new BrGeoBiomesBlock(null), new BrGeoEmbargoesBlock(null),
                     new BrGeoDeterAlertsBlock(null), new BrGeoProdesBlock(null), new BrGeoCropProductionBlock(null),
                     new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
+                new SatelliteHubAreaRequestBlock(null, null),
                     new BrGeoZarcRiskBlock(null), new BrGeoCropProgressBlock(null), new BrWeatherDailyBlock(null),
                     BrWeatherRainfallBlockAccess.create(null, Path.of("/nonexistent")),
                     new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")),
@@ -635,6 +664,42 @@ public final class GeoBlockContractStubs {
                     new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null))
             .map(ReportBlock::definition)
             .collect(Collectors.toMap(BlockDefinition::id, d -> d));
+
+    /** Full: one indigenous land and one embargo with only a coordinate. Bare: nothing loaded, not monitored and no CAR. */
+    private static Map<String, Object> overlaps(boolean bare) {
+        List<Object> bases = bare
+                ? List.of(overlapBase("Terras indígenas", "FUNAI", "not_loaded", 0, 0.0), overlapBase("Unidades de conservação", "MMA (CNUC)", "partial", 0, 0.0),
+                        overlapBase("Alertas de desmatamento e degradação (DETER)", "INPE", "not_monitored", 0, 0.0),
+                        overlapBase("APP declarada", "SICAR", "no_property", 0, 0.0))
+                : List.of(overlapBase("Terras indígenas", "FUNAI", "loaded", 1, 12.5), overlapBase("Embargos ativos", "IBAMA", "loaded", 1, 0.0),
+                        overlapBase("Unidades de conservação", "MMA (CNUC)", "loaded", 0, 0.0));
+        Map<String, Object> rivers = map("status", bare ? "partial" : "loaded", "conclusive", !bare, "notLoaded", false, "partial", bare,
+                "notMonitored", false, "noProperty", false, "checkedAt", "2026-12-10", "hasRivers", !bare, "lengthKm", bare ? 0.0 : 4.2,
+                "items", bare ? List.of() : List.of(map("name", "Rio Exemplo", "lengthKm", 3.0, "segments", 2), map("name", null, "lengthKm", 1.2, "segments", 1)));
+        List<Object> checks = bare ? List.of() : List.of(
+                map("number", 1, "base", "TI", "baseName", "Terras indígenas", "name", "Terra Exemplo", "detail", "Declarada", "overlapHa", 12.5,
+                        "percent", 1.0, "lat", -12.5, "lon", -52.2),
+                map("number", 2, "base", "EMBARGO", "baseName", "Embargos ativos", "name", "Termo 123 E", "detail", null, "overlapHa", null,
+                        "percent", null, "lat", -12.6, "lon", -52.3));
+        List<Object> legend = bare ? List.of() : List.of(map("name", "Terras indígenas", "color", "#e0a100", "fill", true, "outline", false, "line", false));
+        return map("areaHa", 1248.97, "bases", bases, "rivers", rivers,
+                "sources", List.of(map("name", "Terras indígenas", "publisher", "FUNAI", "notLoaded", bare, "noProperty", false, "reference", bare ? null : "2026-12-10",
+                        "checkedAt", bare ? null : "2026-12-10")),
+                "loaded", map("embargoes", !bare, "prodes", !bare, "deter", !bare, "cropProduction", !bare, "cropProgress", !bare, "zarc", !bare, "soil", !bare, "protectedAreas", !bare),
+                "checks", checks, "checkCount", bare ? 0 : 14, "checksTruncated", !bare,
+                "nearby", bare ? List.of() : List.of(map("base", "TI", "baseName", "Terras indígenas", "name", "Terra Vizinha", "detail", "Em Estudo",
+                        "distanceKm", 3.4, "onlyPoint", true)),
+                "nearKm", 10.0, "restrictionsMap", PIXEL, "waterMap", PIXEL, "restrictionsLegend", legend, "waterLegend", legend);
+    }
+
+    private static final String PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    private static Map<String, Object> overlapBase(String name, String publisher, String status, int count, double ha) {
+        return map("code", name, "name", name, "publisher", publisher, "color", "#e0a100", "status", status, "conclusive", status.equals("loaded"),
+                "notLoaded", status.equals("not_loaded"), "partial", status.equals("partial"), "notMonitored", status.equals("not_monitored"),
+                "noProperty", status.equals("no_property"), "reference", null, "checkedAt", "2026-12-10", "count", count, "hasOverlap", count > 0,
+                "overlapHa", ha, "percent", 1.0);
+    }
 
     private static ReportBlock stub(String id, Function<Map<String, Object>, Map<String, Object>> outputs) {
         BlockDefinition definition = REAL.get(id);

@@ -372,7 +372,7 @@
         const byId = {};
         state.blocks.forEach((b) => { byId[b.definition.id] = b.definition; });
         const list = state.inputs.filter((i) => i.name).map((i) => ({ path: 'inputs.' + i.name, type: i.type, source: 'report input' }));
-        [['name', 'string'], ['version', 'number'], ['executionId', 'number'], ['generatedAt', 'string'], ['generatedAtIso', 'datetime']]
+        [['name', 'string'], ['version', 'number'], ['executionId', 'number'], ['generatedAt', 'string'], ['generatedAtIso', 'datetime'], ['number', 'string'], ['date', 'string']]
             .forEach(([name, type]) => list.push({ path: 'report.' + name, type, source: 'report' }));
         state.flow.forEach((node) => {
             const def = byId[node.block];
@@ -527,6 +527,9 @@
     // ---------------------------------------------------------------- preview and execution
 
     function renderPreviewInputs() {
+        // Coming back to the tab must not lose what was typed or loaded from a file (same report only).
+        const kept = state.runInputsReport === state.report.id ? runInputs(true) : {};
+        state.runInputsReport = state.report.id;
         const box = clear($('run-inputs'));
         const inputs = state.inputs.filter((i) => i.name);
         if (!inputs.length) box.appendChild(el('div.muted', null, 'This report has no inputs.'));
@@ -543,7 +546,9 @@
                 : STRUCTURED.includes(input.type)
                     ? el('textarea', { id, rows: 3, placeholder: 'JSON' })
                     : el('input', { id, type: input.type === 'date' ? 'date' : 'text', placeholder: input.type });
-            box.appendChild(el('div.field', null, el('label', { for: id }, (input.label || input.name) + (input.required ? ' *' : '')), field));
+            if (kept[input.name] != null) field.value = kept[input.name];
+            box.appendChild(el('div.field', null, el('label', { for: id }, (input.label || input.name) + (input.required ? ' *' : '')), field,
+                input.type === 'geometry' ? window.ReportsGeoFile.control(field) : null));
         });
         loadGisDatasets(inputs);
         $('run-version-note').textContent = state.dirty
@@ -566,6 +571,7 @@
             select.appendChild(el('option', { value: '' }, result.available ? '-' : '- (no GIS data in the Data Library)'));
             result.datasets.forEach((d) => select.appendChild(el('option', { value: String(d.id), disabled: !d.polygonCount },
                 d.name + (d.category ? ' · ' + d.category : '') + ' (' + d.polygonCount + ' polygon' + (d.polygonCount === 1 ? '' : 's') + ')')));
+            if (applyPickerValue(select) && select.value) loadGisFeatures(select.value);
         });
     }
 
@@ -590,15 +596,19 @@
             features.forEach((f) => select.appendChild(el('option', { value: String(f.id), disabled: !f.polygon },
                 f.label + (f.areaHa != null ? ' (' + f.areaHa + ' ha)' : ' (' + f.geometryType.toLowerCase() + ')'))));
             if (truncated) select.appendChild(el('option', { value: '', disabled: true }, 'only the first features are listed'));
+            applyPickerValue(select);
         });
     }
 
-    function runInputs() {
+    /** @param raw the text of each field as it is, to put it back in a rebuilt form */
+    function runInputs(raw) {
         const values = {};
         state.inputs.filter((i) => i.name).forEach((input) => {
             const node = $('run-input-' + input.name);
             if (!node || node.value === '') return;
-            if (STRUCTURED.includes(input.type)) {
+            if (raw) {
+                values[input.name] = node.value;
+            } else if (STRUCTURED.includes(input.type)) {
                 try { values[input.name] = JSON.parse(node.value); } catch (e) { values[input.name] = node.value; }
             } else {
                 values[input.name] = node.value;
@@ -637,9 +647,13 @@
             const execution = await api.post('/reports/' + state.report.id + '/execute',
                 { version: state.view.version.version, inputs: runInputs() });
             let html = null;
-            if (execution.status === 'COMPLETED') html = await api.get('/executions/' + execution.id + '/result');
+            if (hasResult(execution)) html = await api.get('/executions/' + execution.id + '/result');
             renderRun(execution, html);
-            showMessage('Execution #' + execution.id + ' stored (' + execution.status + ').', execution.status === 'COMPLETED' ? 'ok' : 'error');
+            // the history may have been opened while it ran, showing the execution still VALIDATING
+            if (state.tab === 'executions') loadExecutions().catch(fail);
+            showMessage(execution.status === 'WAITING'
+                ? 'Execution #' + execution.id + ' stored. Some sections are still being processed: the report completes by itself, you can leave this page.'
+                : 'Execution #' + execution.id + ' stored (' + execution.status + ').', hasResult(execution) ? 'ok' : 'error');
         } finally {
             setRunning(false);
         }
@@ -647,20 +661,79 @@
 
     function setRunning(running) {
         $('run-spinner').classList.toggle('hidden', !running);
-        ['btn-preview', 'btn-preview-pdf', 'btn-execute'].forEach((id) => { $(id).disabled = running; });
+        if (running) showPreviewLoading(true);
+        else if (!state.previewPending && $('preview-frame').classList.contains('hidden')) {
+            // no new report to draw (a PDF download or a failed request): show what was there before
+            $('preview-loading').classList.add('hidden');
+            const previous = !!$('preview-frame').srcdoc;
+            $('preview-frame').classList.toggle('hidden', !previous);
+            $('preview-empty').classList.toggle('hidden', previous);
+        }
+        ['btn-preview', 'btn-preview-pdf', 'btn-execute', 'btn-clear-inputs'].forEach((id) => { $(id).disabled = running; });
+    }
+
+    /** WAITING has a result too: only some sections are still being processed. */
+    function hasResult(execution) {
+        return execution.status === 'COMPLETED' || execution.status === 'WAITING';
+    }
+
+    function statusChip(status) {
+        return 'span.chip.' + (status === 'COMPLETED' ? 'ok' : status === 'WAITING' ? 'warn' : 'error');
+    }
+
+    /** While a WAITING execution is on screen, looks for its complete result. */
+    function watchWaiting(execution) {
+        clearTimeout(state.waitingTimer);
+        if (execution.status !== 'WAITING') return;
+        const shown = () => state.lastExecution && state.lastExecution.id === execution.id;
+        state.waitingTimer = setTimeout(async () => {
+            if (!shown()) return;
+            try {
+                const now = await api.get('/executions/' + execution.id);
+                if (now.status !== 'WAITING') {
+                    const html = hasResult(now) ? await api.get('/executions/' + now.id + '/result') : null;
+                    if (!shown()) return;
+                    renderRun(now, html);
+                    showMessage('Execution #' + now.id + ' is complete.', 'ok');
+                    return;
+                }
+            } catch (e) { /* offline for a moment: try again */ }
+            if (shown()) watchWaiting(execution);
+        }, 30000);
     }
 
     /** Status, error, one row per Block, and the report in a sandboxed frame (no scripts, no origin). */
     function renderRun(execution, html) {
         state.lastExecution = execution;
+        watchWaiting(execution);
         renderFlow();
         const box = clear($('run-result'));
         box.appendChild(executionSummary(execution));
         box.appendChild(blockRunsTable(execution.blocks || []));
         const frame = $('preview-frame');
-        frame.srcdoc = html ? withPreviewFrame(html) : '';
-        frame.classList.toggle('hidden', !html);
         $('preview-empty').classList.toggle('hidden', !!html);
+        if (!html) {
+            frame.srcdoc = '';
+            showPreviewLoading(false);
+            return;
+        }
+        // A report with images takes seconds to draw: keep the spinner until the frame has loaded.
+        state.previewPending = true;
+        showPreviewLoading(true);
+        frame.onload = () => {
+            state.previewPending = false;
+            showPreviewLoading(false);
+            frame.classList.remove('hidden');
+        };
+        frame.srcdoc = withPreviewFrame(html);
+    }
+
+    function showPreviewLoading(loading) {
+        $('preview-loading').classList.toggle('hidden', !loading);
+        if (loading) {
+            $('preview-frame').classList.add('hidden');
+            $('preview-empty').classList.add('hidden');
+        }
     }
 
     /** Back to "run a preview": the result of another report (or version) must not stay on screen. */
@@ -668,8 +741,11 @@
         state.lastExecution = null;
         clear($('run-result'));
         const frame = $('preview-frame');
+        state.previewPending = false;
+        frame.onload = null;
         frame.srcdoc = '';
         frame.classList.add('hidden');
+        $('preview-loading').classList.add('hidden');
         $('preview-empty').classList.remove('hidden');
     }
 
@@ -688,9 +764,8 @@
     }
 
     function executionSummary(execution) {
-        const ok = execution.status === 'COMPLETED';
         const summary = el('div.run-summary', null,
-            el('span.chip.' + (ok ? 'ok' : 'error'), null, execution.status),
+            el(statusChip(execution.status), null, execution.status),
             el('span.muted', null, (execution.id ? '#' + execution.id + ' - ' : 'preview - ') + 'v' + execution.reportVersion
                 + ' - ' + (execution.durationMs == null ? '-' : execution.durationMs + ' ms')));
         if (execution.error) {
@@ -725,8 +800,19 @@
 
     // ---------------------------------------------------------------- executions tab
 
+    /** While an execution of the open history is WAITING, reload the list every 30 s so it shows when it completes. */
+    function watchHistory(reportId, list) {
+        clearTimeout(state.historyTimer);
+        if (!list.some((e) => e.status === 'WAITING')) return;
+        state.historyTimer = setTimeout(() => {
+            if (state.tab === 'executions' && state.report && state.report.id === reportId) loadExecutions().catch(fail);
+        }, 30000);
+    }
+
     async function loadExecutions() {
-        const list = await api.get('/reports/' + state.report.id + '/executions');
+        const reportId = state.report.id;
+        const list = await api.get('/reports/' + reportId + '/executions');
+        watchHistory(reportId, list);
         const box = clear($('executions'));
         if (!list.length) {
             box.appendChild(el('div.placeholder.small', null, 'No stored execution yet. Use Execute in the Preview tab.'));
@@ -737,22 +823,57 @@
             el('tbody', null, list.map((e) => el('tr', null,
                 el('td', null, String(e.id), e.rerunOf ? el('span.muted', null, ' (re-run of #' + e.rerunOf + ')') : null),
                 el('td', null, 'v' + e.reportVersion),
-                el('td', null, el('span.chip.' + (e.status === 'COMPLETED' ? 'ok' : 'error'), null, e.status)),
+                el('td', null, el(statusChip(e.status), null, e.status)),
                 el('td', null, e.startedBy || '-'),
                 el('td', null, formatDate(e.createdAt)),
                 el('td', null, e.durationMs == null ? '-' : e.durationMs + ' ms'),
                 el('td.actions', null,
                     el('button.icon', { onclick: () => showExecution(e.id).catch(fail) }, 'Details'),
+                    e.status === 'WAITING' ? el('button.icon', { disabled: true, title: 'Available once the execution completes' }, 'PDF') : null,
+                    e.status === 'WAITING' ? el('button.icon', { disabled: true, title: 'Available once the execution completes' }, 'Evidence') : null,
                     e.status === 'COMPLETED' ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
+                    e.status === 'COMPLETED' ? el('button.icon', { title: 'Maps, images and tables as separate files, with source and dates', onclick: () => api.download('GET', '/executions/' + e.id + '/evidence', undefined, slug(state.report.name) + '-' + e.id + '-evidencias.zip').catch(fail) }, 'Evidence') : null,
                     el('button.icon', { onclick: (ev) => guarded(ev.target, () => rerun(e.id)) }, 'Re-run')))))));
     }
 
     async function showExecution(id) {
         const execution = await api.get('/executions/' + id);
         let html = null;
-        if (execution.status === 'COMPLETED') html = await api.get('/executions/' + id + '/result');
+        if (hasResult(execution)) html = await api.get('/executions/' + id + '/result');
         showTab('preview');
+        fillRunInputs(execution.inputs || {});
         renderRun(execution, html);
+    }
+
+    /** Empties the run form (also what came from Details); the result below stays. */
+    function clearRunInputs() {
+        state.runInputsReport = null;
+        state.pickerValues = {};
+        renderPreviewInputs();
+    }
+
+    /** The form shows the inputs that execution used, so Details tells what it ran with. */
+    function fillRunInputs(values) {
+        state.pickerValues = {};
+        state.inputs.filter((i) => i.name).forEach((input) => {
+            const node = $('run-input-' + input.name);
+            const value = values[input.name];
+            if (!node) return;
+            const text = value == null ? '' : STRUCTURED.includes(input.type) ? JSON.stringify(value) : String(value);
+            // the options of a GIS picker arrive later: set it once they are there
+            if (input.picker === 'gis-dataset' || input.picker === 'gis-feature') state.pickerValues[input.name] = text;
+            else node.value = text;
+        });
+    }
+
+    /** A value fillRunInputs kept for a picker whose options had not loaded yet. */
+    function applyPickerValue(select) {
+        const name = select.id.slice('run-input-'.length);
+        const pending = state.pickerValues || {};
+        if (!(name in pending)) return false;
+        select.value = pending[name];
+        delete pending[name];
+        return true;
     }
 
     async function rerun(id) {
@@ -761,7 +882,7 @@
         notes.unshift(result.identicalValues ? 'Every block produced the same outputs as in #' + id + '.'
             : 'The outputs differ from #' + id + ' (or one of the runs failed).');
         showMessage('Re-run #' + result.execution.id + ' of #' + id + ': ' + result.execution.status,
-            result.execution.status === 'COMPLETED' ? 'ok' : 'error', notes);
+            hasResult(result.execution) ? 'ok' : 'error', notes);
         await loadExecutions();
     }
 
@@ -1063,6 +1184,7 @@
         $('btn-preview').onclick = () => runPreview().catch(fail);
         $('btn-preview-pdf').onclick = () => runPreviewPdf().catch(fail);
         $('btn-execute').onclick = () => runExecute().catch(fail);
+        $('btn-clear-inputs').onclick = clearRunInputs;
         $('btn-diff').onclick = (e) => guarded(e.target, showDiff);
         $('btn-refresh-catalog').onclick = (e) => guarded(e.target, refreshCatalog);
         templateEditor = window.ReportsTemplateEditor.create($('html-editor'), $('css-editor'), { onChange: markDirty, readOnly: true });
