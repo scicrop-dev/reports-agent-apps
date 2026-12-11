@@ -527,6 +527,9 @@
     // ---------------------------------------------------------------- preview and execution
 
     function renderPreviewInputs() {
+        // Coming back to the tab must not lose what was typed or loaded from a file (same report only).
+        const kept = state.runInputsReport === state.report.id ? runInputs(true) : {};
+        state.runInputsReport = state.report.id;
         const box = clear($('run-inputs'));
         const inputs = state.inputs.filter((i) => i.name);
         if (!inputs.length) box.appendChild(el('div.muted', null, 'This report has no inputs.'));
@@ -543,6 +546,7 @@
                 : STRUCTURED.includes(input.type)
                     ? el('textarea', { id, rows: 3, placeholder: 'JSON' })
                     : el('input', { id, type: input.type === 'date' ? 'date' : 'text', placeholder: input.type });
+            if (kept[input.name] != null) field.value = kept[input.name];
             box.appendChild(el('div.field', null, el('label', { for: id }, (input.label || input.name) + (input.required ? ' *' : '')), field,
                 input.type === 'geometry' ? window.ReportsGeoFile.control(field) : null));
         });
@@ -594,12 +598,15 @@
         });
     }
 
-    function runInputs() {
+    /** @param raw the text of each field as it is, to put it back in a rebuilt form */
+    function runInputs(raw) {
         const values = {};
         state.inputs.filter((i) => i.name).forEach((input) => {
             const node = $('run-input-' + input.name);
             if (!node || node.value === '') return;
-            if (STRUCTURED.includes(input.type)) {
+            if (raw) {
+                values[input.name] = node.value;
+            } else if (STRUCTURED.includes(input.type)) {
                 try { values[input.name] = JSON.parse(node.value); } catch (e) { values[input.name] = node.value; }
             } else {
                 values[input.name] = node.value;
