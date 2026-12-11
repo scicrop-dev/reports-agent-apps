@@ -571,6 +571,7 @@
             select.appendChild(el('option', { value: '' }, result.available ? '-' : '- (no GIS data in the Data Library)'));
             result.datasets.forEach((d) => select.appendChild(el('option', { value: String(d.id), disabled: !d.polygonCount },
                 d.name + (d.category ? ' · ' + d.category : '') + ' (' + d.polygonCount + ' polygon' + (d.polygonCount === 1 ? '' : 's') + ')')));
+            if (applyPickerValue(select) && select.value) loadGisFeatures(select.value);
         });
     }
 
@@ -595,6 +596,7 @@
             features.forEach((f) => select.appendChild(el('option', { value: String(f.id), disabled: !f.polygon },
                 f.label + (f.areaHa != null ? ' (' + f.areaHa + ' ha)' : ' (' + f.geometryType.toLowerCase() + ')'))));
             if (truncated) select.appendChild(el('option', { value: '', disabled: true }, 'only the first features are listed'));
+            applyPickerValue(select);
         });
     }
 
@@ -828,7 +830,32 @@
         let html = null;
         if (hasResult(execution)) html = await api.get('/executions/' + id + '/result');
         showTab('preview');
+        fillRunInputs(execution.inputs || {});
         renderRun(execution, html);
+    }
+
+    /** The form shows the inputs that execution used, so Details tells what it ran with. */
+    function fillRunInputs(values) {
+        state.pickerValues = {};
+        state.inputs.filter((i) => i.name).forEach((input) => {
+            const node = $('run-input-' + input.name);
+            const value = values[input.name];
+            if (!node) return;
+            const text = value == null ? '' : STRUCTURED.includes(input.type) ? JSON.stringify(value) : String(value);
+            // the options of a GIS picker arrive later: set it once they are there
+            if (input.picker === 'gis-dataset' || input.picker === 'gis-feature') state.pickerValues[input.name] = text;
+            else node.value = text;
+        });
+    }
+
+    /** A value fillRunInputs kept for a picker whose options had not loaded yet. */
+    function applyPickerValue(select) {
+        const name = select.id.slice('run-input-'.length);
+        const pending = state.pickerValues || {};
+        if (!(name in pending)) return false;
+        select.value = pending[name];
+        delete pending[name];
+        return true;
     }
 
     async function rerun(id) {
