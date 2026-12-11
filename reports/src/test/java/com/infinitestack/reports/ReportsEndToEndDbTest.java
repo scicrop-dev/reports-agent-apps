@@ -203,6 +203,10 @@ class ReportsEndToEndDbTest {
         mvc.perform(as(get(BASE + "/executions/" + executionId + "/result?format=pdf"), "USER"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"));
+        mvc.perform(as(get(BASE + "/executions/" + executionId + "/evidence"), "USER"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/zip"))
+                .andExpect(header().string("Content-Disposition", containsString("area-report-" + executionId + "-evidencias.zip")));
         mvc.perform(as(post(BASE + "/reports/" + id + "/preview/pdf"), "USER").content("{\"inputs\":{\"code\":\"ab\"}}"))
                 .andExpect(status().isOk());
 

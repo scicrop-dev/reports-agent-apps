@@ -198,6 +198,16 @@ public class ExecutionService {
         return toPdf(resultHtml(executionId));
     }
 
+    /** The evidence of a stored execution for a technical report: see {@link EvidenceExport}. */
+    public Evidence evidence(long executionId) {
+        byte[] pdf = resultPdf(executionId);
+        Execution execution = get(executionId);
+        String name = reports.get(execution.reportId()).name();
+        return new Evidence(EvidenceExport.fileName(name, executionId), EvidenceExport.zip(name, execution, registry::find, pdf));
+    }
+
+    public record Evidence(String fileName, byte[] zip) {}
+
     /** PDF of a preview: runs like {@link #preview} and stores nothing. */
     public byte[] previewPdf(long reportId, Integer versionNumber, Map<String, Object> rawInputs, CurrentUser user) {
         PreviewResult preview = preview(reportId, versionNumber, rawInputs, user);

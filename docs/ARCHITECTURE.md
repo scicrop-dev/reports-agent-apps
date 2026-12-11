@@ -1323,12 +1323,32 @@ POST /reports/{id}/execute                 roda e grava
 GET  /reports/{id}/executions
 GET  /executions/{id}
 GET  /executions/{id}/result?format=html|pdf
+GET  /executions/{id}/evidence             ZIP de evidências para o laudo (§47.3.1)
 POST /executions/{id}/rerun
 GET  /blocks   GET /blocks/{id}   POST DELETE /blocks/{id}/release   POST /catalog/refresh
 GET  /ready-made                           relatórios prontos + uso de cada Block para quem chama
 GET  /ready-made/{id}                      { summary, content } (Flow, template, página)
 POST /ready-made/{id}/instantiate          body {name?, description?} → 201 Report do chamador, v1 DRAFT
 ```
+
+## 47.3.1 Evidências para o laudo
+
+`GET /executions/{id}/evidence` (botão **Evidence** no histórico) devolve um ZIP por execução, ou seja, por
+imóvel, montado por `service/EvidenceExport` a partir do que a execução gravou. Nada roda de novo e nenhum
+relatório precisa declarar nada:
+
+| No ZIP | O que é |
+|---|---|
+| `<relatorio>-<id>.pdf` | o resultado, como em `result?format=pdf` |
+| `imagens/<nó>-<saída>.png` | cada saída `data:image/...` (mapas, gráficos, imagens de satélite), inclusive dentro de tabelas |
+| `tabelas/<nó>-<saída>.csv` | cada saída que é lista de objetos; objeto aninhado vira `campo.sub`; colunas **Fonte** e **Data da consulta** em toda linha |
+| `camadas/<nó>-<saída>.geojson` | cada saída `geometry` ou GeoJSON, como Feature com `fonte` e `dataDaConsulta` nas propriedades |
+| `indice.csv` | um arquivo por linha: tipo, nó e saída, Block, fonte, data da imagem ou camada (as saídas `date` do nó), data da consulta (início do nó) e resolução (`pixelSizeM`) |
+
+- CSV no padrão do Excel em português: UTF-8 com BOM, `;` e vírgula decimal; booleano como "sim"/"não".
+- A fonte é a `BlockDocs.source` do Block. Saídas `*Legend` ficam de fora (só dizem como o mapa foi desenhado).
+  O mesmo conteúdo passado de um nó a outro é gravado uma vez.
+- Vale para `COMPLETED` e `WAITING`; no segundo, o índice marca o PDF como parcial.
 
 ## 47.4 Catálogo e liberação de Blocks
 

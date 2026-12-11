@@ -89,6 +89,17 @@ public class ExecutionController {
                 .body(service.resultHtml(id));
     }
 
+    /** Every map, image and table of the execution as its own file, with source and dates: a ZIP for the technical report. */
+    @GetMapping("/executions/{id}/evidence")
+    public ResponseEntity<byte[]> evidence(@PathVariable long id) {
+        ExecutionService.Evidence evidence = service.evidence(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + evidence.fileName() + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(evidence.zip());
+    }
+
     private static ResponseEntity<byte[]> pdf(byte[] bytes, String filename) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

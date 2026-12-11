@@ -777,6 +777,7 @@
                 el('td.actions', null,
                     el('button.icon', { onclick: () => showExecution(e.id).catch(fail) }, 'Details'),
                     hasResult(e) ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
+                    hasResult(e) ? el('button.icon', { title: 'Maps, images and tables as separate files, with source and dates', onclick: () => api.download('GET', '/executions/' + e.id + '/evidence', undefined, slug(state.report.name) + '-' + e.id + '-evidencias.zip').catch(fail) }, 'Evidence') : null,
                     el('button.icon', { onclick: (ev) => guarded(ev.target, () => rerun(e.id)) }, 'Re-run')))))));
     }
 
