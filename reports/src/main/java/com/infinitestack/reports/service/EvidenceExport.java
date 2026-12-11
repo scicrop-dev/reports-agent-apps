@@ -33,7 +33,6 @@ import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.ReportBlock;
 import com.infinitestack.reports.engine.flow.BlockRun;
 import com.infinitestack.reports.execution.Execution;
-import com.infinitestack.reports.execution.ExecutionStatus;
 
 /**
  * The evidence of one execution (one property) for a technical report, as a ZIP: the PDF, every
@@ -67,8 +66,7 @@ public final class EvidenceExport {
         Builder builder = new Builder();
         String pdfName = baseName(reportName, execution.id()) + ".pdf";
         builder.add(pdfName, pdf, List.of(pdfName, "PDF", "relatório completo", "-", "este relatório",
-                "-", when(execution.finishedAt()), "-", execution.status() == ExecutionStatus.WAITING
-                        ? "parcial: seções ainda em processamento quando foi baixado" : ""));
+                "-", when(execution.finishedAt()), "-", ""));
         for (BlockRun run : execution.blocks()) {
             if (run.status() != BlockRun.Status.COMPLETED || run.outputs() == null) continue;
             builder.node(run, blocks.apply(run.blockId()));

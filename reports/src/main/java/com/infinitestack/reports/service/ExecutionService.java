@@ -193,9 +193,20 @@ public class ExecutionService {
         }
     }
 
-    /** PDF of a stored execution, generated on demand from its context (ROADMAP D7: not stored). */
+    /**
+     * PDF of a stored execution, generated on demand from its context (ROADMAP D7: not stored). Only
+     * once it completed: a WAITING execution can be read on screen, but nothing partial is downloaded.
+     */
     public byte[] resultPdf(long executionId) {
+        requireCompleted(get(executionId));
         return toPdf(resultHtml(executionId));
+    }
+
+    private static void requireCompleted(Execution execution) {
+        if (execution.status() == ExecutionStatus.WAITING) {
+            throw ApiException.conflict("Execution " + execution.id()
+                    + " is still being processed: the PDF and the evidence are available once it completes");
+        }
     }
 
     /** The evidence of a stored execution for a technical report: see {@link EvidenceExport}. */

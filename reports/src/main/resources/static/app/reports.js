@@ -650,6 +650,14 @@
 
     function setRunning(running) {
         $('run-spinner').classList.toggle('hidden', !running);
+        if (running) showPreviewLoading(true);
+        else if (!state.previewPending && $('preview-frame').classList.contains('hidden')) {
+            // no new report to draw (a PDF download or a failed request): show what was there before
+            $('preview-loading').classList.add('hidden');
+            const previous = !!$('preview-frame').srcdoc;
+            $('preview-frame').classList.toggle('hidden', !previous);
+            $('preview-empty').classList.toggle('hidden', previous);
+        }
         ['btn-preview', 'btn-preview-pdf', 'btn-execute'].forEach((id) => { $(id).disabled = running; });
     }
 
@@ -692,9 +700,29 @@
         box.appendChild(executionSummary(execution));
         box.appendChild(blockRunsTable(execution.blocks || []));
         const frame = $('preview-frame');
-        frame.srcdoc = html ? withPreviewFrame(html) : '';
-        frame.classList.toggle('hidden', !html);
         $('preview-empty').classList.toggle('hidden', !!html);
+        if (!html) {
+            frame.srcdoc = '';
+            showPreviewLoading(false);
+            return;
+        }
+        // A report with images takes seconds to draw: keep the spinner until the frame has loaded.
+        state.previewPending = true;
+        showPreviewLoading(true);
+        frame.onload = () => {
+            state.previewPending = false;
+            showPreviewLoading(false);
+            frame.classList.remove('hidden');
+        };
+        frame.srcdoc = withPreviewFrame(html);
+    }
+
+    function showPreviewLoading(loading) {
+        $('preview-loading').classList.toggle('hidden', !loading);
+        if (loading) {
+            $('preview-frame').classList.add('hidden');
+            $('preview-empty').classList.add('hidden');
+        }
     }
 
     /** Back to "run a preview": the result of another report (or version) must not stay on screen. */
@@ -702,8 +730,11 @@
         state.lastExecution = null;
         clear($('run-result'));
         const frame = $('preview-frame');
+        state.previewPending = false;
+        frame.onload = null;
         frame.srcdoc = '';
         frame.classList.add('hidden');
+        $('preview-loading').classList.add('hidden');
         $('preview-empty').classList.remove('hidden');
     }
 
@@ -776,8 +807,10 @@
                 el('td', null, e.durationMs == null ? '-' : e.durationMs + ' ms'),
                 el('td.actions', null,
                     el('button.icon', { onclick: () => showExecution(e.id).catch(fail) }, 'Details'),
-                    hasResult(e) ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
-                    hasResult(e) ? el('button.icon', { title: 'Maps, images and tables as separate files, with source and dates', onclick: () => api.download('GET', '/executions/' + e.id + '/evidence', undefined, slug(state.report.name) + '-' + e.id + '-evidencias.zip').catch(fail) }, 'Evidence') : null,
+                    e.status === 'WAITING' ? el('button.icon', { disabled: true, title: 'Available once the execution completes' }, 'PDF') : null,
+                    e.status === 'WAITING' ? el('button.icon', { disabled: true, title: 'Available once the execution completes' }, 'Evidence') : null,
+                    e.status === 'COMPLETED' ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
+                    e.status === 'COMPLETED' ? el('button.icon', { title: 'Maps, images and tables as separate files, with source and dates', onclick: () => api.download('GET', '/executions/' + e.id + '/evidence', undefined, slug(state.report.name) + '-' + e.id + '-evidencias.zip').catch(fail) }, 'Evidence') : null,
                     el('button.icon', { onclick: (ev) => guarded(ev.target, () => rerun(e.id)) }, 'Re-run')))))));
     }
 

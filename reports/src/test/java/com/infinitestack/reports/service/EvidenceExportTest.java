@@ -83,7 +83,7 @@ class EvidenceExportTest {
         outputs.put("mapLegend", List.of(Map.of("name", "limite", "color", "#111111")));
         Map<String, Object> copy = new LinkedHashMap<>(outputs);
         copy.put("items", List.of());
-        Execution execution = new Execution(7L, 1, 1, ExecutionStatus.WAITING, Map.of(), Map.of(), Map.of(), null, "u",
+        Execution execution = new Execution(7L, 1, 1, ExecutionStatus.COMPLETED, Map.of(), Map.of(), Map.of(), null, "u",
                 Instant.parse("2026-12-10T13:00:00Z"), Instant.parse("2026-12-10T13:00:09Z"), 9000L, null,
                 List.of(run("image", BlockRun.Status.COMPLETED, outputs), run("same", BlockRun.Status.COMPLETED, copy),
                         run("failed", BlockRun.Status.FAILED, null)));
@@ -101,7 +101,6 @@ class EvidenceExportTest {
 
         String index = new String(files.get("indice.csv"), StandardCharsets.UTF_8);
         assertTrue(index.contains("imagens/image-map.png;imagem;image.map;Imagery;Sentinel-2 L2A (Copernicus/ESA);acquiredDate 2026-11-06;10/12/2026 10:00;10 m por pixel;"), index);
-        assertTrue(index.contains("parcial: seções ainda em processamento"), index);
 
         String layer = new String(files.get("camadas/image-geometry.geojson"), StandardCharsets.UTF_8);
         assertTrue(layer.startsWith("{\"type\":\"Feature\",\"properties\":{\"fonte\":\"Sentinel-2 L2A (Copernicus/ESA)\""), layer);

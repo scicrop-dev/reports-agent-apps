@@ -823,7 +823,7 @@ A arquitetura deve permitir essa evolução sem alterar o modelo conceitual.
 
 **O que já existe:** a execução continua síncrona, mas um Block pode dizer que o dado dele ainda está sendo
 preparado por outro app (`ReportBlock.pending`). A execução é gravada como `WAITING`, com resultado parcial já
-legível, e `WaitingExecutions` a retoma a cada minuto: `FlowExecutor.resume` roda de novo só os Blocks pendentes e
+legível na tela (o PDF e as evidências só saem quando ela termina), e `WaitingExecutions` a retoma a cada minuto: `FlowExecutor.resume` roda de novo só os Blocks pendentes e
 os ligados a eles, e mantém o resto. Depois de 26 horas ela termina com o que houver. Uma prévia nunca espera.
 O primeiro uso é o `sathub-area-request` ([INTEGRATIONS.md](INTEGRATIONS.md) §1.3).
 
@@ -1348,7 +1348,8 @@ relatório precisa declarar nada:
 - CSV no padrão do Excel em português: UTF-8 com BOM, `;` e vírgula decimal; booleano como "sim"/"não".
 - A fonte é a `BlockDocs.source` do Block. Saídas `*Legend` ficam de fora (só dizem como o mapa foi desenhado).
   O mesmo conteúdo passado de um nó a outro é gravado uma vez.
-- Vale para `COMPLETED` e `WAITING`; no segundo, o índice marca o PDF como parcial.
+- Só para `COMPLETED`. Uma execução `WAITING` pode ser lida na tela, mas o PDF e o ZIP de evidências
+  respondem 409 até ela terminar, e os botões ficam desativados no histórico.
 
 ## 47.4 Catálogo e liberação de Blocks
 
