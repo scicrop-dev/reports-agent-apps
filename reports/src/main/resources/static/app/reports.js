@@ -669,7 +669,7 @@
             $('preview-frame').classList.toggle('hidden', !previous);
             $('preview-empty').classList.toggle('hidden', previous);
         }
-        ['btn-preview', 'btn-preview-pdf', 'btn-execute'].forEach((id) => { $(id).disabled = running; });
+        ['btn-preview', 'btn-preview-pdf', 'btn-execute', 'btn-clear-inputs'].forEach((id) => { $(id).disabled = running; });
     }
 
     /** WAITING has a result too: only some sections are still being processed. */
@@ -832,6 +832,13 @@
         showTab('preview');
         fillRunInputs(execution.inputs || {});
         renderRun(execution, html);
+    }
+
+    /** Empties the run form (also what came from Details); the result below stays. */
+    function clearRunInputs() {
+        state.runInputsReport = null;
+        state.pickerValues = {};
+        renderPreviewInputs();
     }
 
     /** The form shows the inputs that execution used, so Details tells what it ran with. */
@@ -1166,6 +1173,7 @@
         $('btn-preview').onclick = () => runPreview().catch(fail);
         $('btn-preview-pdf').onclick = () => runPreviewPdf().catch(fail);
         $('btn-execute').onclick = () => runExecute().catch(fail);
+        $('btn-clear-inputs').onclick = clearRunInputs;
         $('btn-diff').onclick = (e) => guarded(e.target, showDiff);
         $('btn-refresh-catalog').onclick = (e) => guarded(e.target, refreshCatalog);
         templateEditor = window.ReportsTemplateEditor.create($('html-editor'), $('css-editor'), { onChange: markDirty, readOnly: true });
