@@ -1373,7 +1373,8 @@ relatório precisa declarar nada:
   preview), `generatedAt` (dd/MM/yyyy HH:mm, America/Sao_Paulo) e `generatedAtIso`. Num resultado
   renderizado de novo, a data é a da execução, não a da nova renderização. A seção
   `{{#report.number}}{{x.area}}{{/report.number}}` escreve o número de dentro em pt-BR (`1.983,76`:
-  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. É opcional,
+  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. Do mesmo jeito,
+  `{{#report.date}}...{{/report.date}}` escreve uma data ISO como `01/06/2024`. É opcional,
   por campo: ano, código IBGE, coordenada e valores usados em `style` continuam crus.
 
 ## 47.5 Onde a implementação difere do desenho

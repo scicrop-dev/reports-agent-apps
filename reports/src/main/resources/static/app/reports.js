@@ -372,7 +372,7 @@
         const byId = {};
         state.blocks.forEach((b) => { byId[b.definition.id] = b.definition; });
         const list = state.inputs.filter((i) => i.name).map((i) => ({ path: 'inputs.' + i.name, type: i.type, source: 'report input' }));
-        [['name', 'string'], ['version', 'number'], ['executionId', 'number'], ['generatedAt', 'string'], ['generatedAtIso', 'datetime'], ['number', 'string']]
+        [['name', 'string'], ['version', 'number'], ['executionId', 'number'], ['generatedAt', 'string'], ['generatedAtIso', 'datetime'], ['number', 'string'], ['date', 'string']]
             .forEach(([name, type]) => list.push({ path: 'report.' + name, type, source: 'report' }));
         state.flow.forEach((node) => {
             const def = byId[node.block];
@@ -800,8 +800,19 @@
 
     // ---------------------------------------------------------------- executions tab
 
+    /** While an execution of the open history is WAITING, reload the list every 30 s so it shows when it completes. */
+    function watchHistory(reportId, list) {
+        clearTimeout(state.historyTimer);
+        if (!list.some((e) => e.status === 'WAITING')) return;
+        state.historyTimer = setTimeout(() => {
+            if (state.tab === 'executions' && state.report && state.report.id === reportId) loadExecutions().catch(fail);
+        }, 30000);
+    }
+
     async function loadExecutions() {
-        const list = await api.get('/reports/' + state.report.id + '/executions');
+        const reportId = state.report.id;
+        const list = await api.get('/reports/' + reportId + '/executions');
+        watchHistory(reportId, list);
         const box = clear($('executions'));
         if (!list.length) {
             box.appendChild(el('div.placeholder.small', null, 'No stored execution yet. Use Execute in the Preview tab.'));
