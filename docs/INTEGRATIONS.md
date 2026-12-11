@@ -9,7 +9,7 @@ back oferece em 2026-10-27.
 |---|---|---|
 | Satellite Hub, **leitura** do que ele já publicou (séries de índices por área, de qualquer coleção: Sentinel-2, Landsat, Sentinel-1) | **feito** | `sathub-index-series` ([BLOCKS.md](BLOCKS.md) §4) e o pronto `sathub-vegetation-monitoring` |
 | **Última imagem Sentinel-2** de qualquer área (ex.: um imóvel CAR), na hora, com as fórmulas de índice do Satellite Hub | **feito** (§1.2) | `sathub-latest-image` ([BLOCKS.md](BLOCKS.md) §4) e o pronto `car-latest-satellite-image` |
-| Satellite Hub, **pedir processamento** (cadastrar a área e calcular a série) para uma área nova | desenhado (§1.3) | precisa de uma rota no Satellite Hub; a porta plugin-a-plugin do back já existe |
+| Satellite Hub, **pedir processamento** (cadastrar a área e calcular a série) para uma área nova | **feito** (§1.3), falta validar numa instância | `sathub-area-request` ([BLOCKS.md](BLOCKS.md) §4) e o pronto `land-use-history` |
 | Script Python do Skills Lab como Block | **feito** (§2) | `skillslab-python` ([BLOCKS.md](BLOCKS.md) §5), sobre a porta de workflows do back (infinitestack-back#1280) |
 | Calendário de safra de um talhão (is-crop-calendar, Sentinel-2 + Sentinel-1) | **feito** (§5), falta validar numa instância | `cropcal-field-calendar` ([BLOCKS.md](BLOCKS.md) §5) e o pronto `area-crop-calendar` |
 
@@ -33,7 +33,8 @@ combina as áreas por data com média ponderada pelos pixels válidos, mais um g
 mesmo gate dos outros Blocks: dados no catálogo e liberação por um admin.
 
 **Limite:** só existe série para o que está **cadastrado no Satellite Hub**. Um imóvel CAR sem
-talhão cadastrado devolve uma série vazia (o relatório diz isso). No dev, as áreas são de teste e
+talhão cadastrado devolve uma série vazia (o relatório diz isso), a não ser que o relatório peça o
+processamento (§1.3). No dev, as áreas são de teste e
 ficam na França.
 
 ### 1.2 O que já funciona: última imagem, direto da fonte
@@ -51,34 +52,28 @@ coleção é recusado com mensagem, porque a fórmula dele nomeia bandas de outr
 não gera série: é uma imagem, não um histórico. Exige saída HTTPS do host para
 `earth-search.aws.element84.com` e `sentinel-cogs.s3.us-west-2.amazonaws.com`.
 
-### 1.3 O que falta: pedir processamento a partir do REPORTS
+### 1.3 Pedir processamento a partir do REPORTS
 
-Para ter a **série** de um imóvel que não está no Satellite Hub, o REPORTS teria de pedir: "cadastre esta geometria e
-calcule o NDVI dos últimos 12 meses". O caminho:
+Quando a área do relatório não está no Satellite Hub, o Block `sathub-area-request` pede que ele a cadastre e
+calcule a série. O processamento leva de minutos a horas, mais que os 120 s de uma execução, então o relatório
+não espera parado:
 
-1. **Porta plugin-a-plugin do back (já existe).** `PluginInternalCallController` expõe
-   `/api/extensions/internal/plugins/{targetPluginId}/**`, autenticado pelo `X-IS-Plugin-Id` e o
-   `X-IS-Plugin-Internal-Token` que o REPORTS já usa para o catálogo. Vem ligada por padrão
-   (`extensions.internal.plugins.call.enabled=true`) e, com `allowed-targets` vazio, aceita qualquer
-   destino. Numa instância que restrinja os destinos, é preciso incluir `satellite-hub` ali.
-2. **Rota no Satellite Hub (falta).** Algo como `POST /api/analytics/requests` com
-   `{geometry, indices, from, to, label}`, que devolve `{requestId, areaId}`, e
-   `GET /api/analytics/requests/{id}` para o andamento. A tabela `apps.satellite_hub_analytics_requests`
-   sugere que o app já tem esse conceito por dentro; falta expor e documentar o contrato.
-3. **O processamento é assíncrono e longo** (baixar cenas, calcular índices): minutos a horas. Um
-   Block roda no máximo 120 s (limite da execução). Então não dá para "pedir e esperar" dentro de um
-   relatório. O desenho que cabe:
-   - um Block `sathub-request-area` que **só registra o pedido** e devolve `requestId`/`areaId` e o
-     estado (`queued`, `running`, `done`);
-   - o relatório mostra "processamento solicitado em ...; rode de novo mais tarde" enquanto não
-     termina, e o `sathub-index-series` (com o `areaId` devolvido) preenche a série quando houver;
-   - para não repetir pedidos, o Satellite Hub deduplica por hash da geometria
-     (`satellite_hub_areas.hash` já existe).
-4. **Cuidado com custo:** cada pedido baixa imagens. A liberação do Block pelo admin é o controle,
-   e vale um limite por usuário/dia na rota do Satellite Hub.
+1. O Block chama `POST /api/extensions/internal/plugins/satellite-hub/api/area-requests` (porta plugin-a-plugin do
+   back, com o `X-IS-Plugin-Id` e o `X-IS-Plugin-Internal-Token` de sempre). O contrato da rota está no
+   ARCHITECTURE.md do Satellite Hub.
+2. Enquanto o Satellite Hub trabalha, a execução fica `WAITING`: já pode ser aberta e baixada, com a seção
+   marcada como em processamento.
+3. A cada minuto (`reports.waiting.poll-ms` / `REPORTS_WAITING_POLL_MS`) o app repete o pedido. O mesmo polígono e
+   período devolve o pedido que já existe. Quando ele termina, só esse Block e os ligados a ele rodam de novo, e a
+   **mesma execução** passa a `COMPLETED`. O estado fica no banco: reiniciar o app não perde nada.
+4. Se o Satellite Hub falhar, recusar ou não terminar em 26 horas, a execução termina com o motivo na seção.
 
-**PRs:** satellite-hub (rota + contrato no ARCHITECTURE.md dele) e reports (Block novo + relatório).
-O back não muda; o infra só muda se a instância restringir `allowed-targets`.
+**O que a instância precisa:** Satellite Hub (app **e** scripts) numa versão com pedidos de área e com os dois
+workflows liberados em `satellite-hub-workflows.json`; o Block liberado pelo admin; e, se o back restringir
+`allowed-targets`, `satellite-hub` incluído ali. Sem isso o relatório sai do mesmo jeito, com o motivo na seção.
+
+**Custo:** cada pedido baixa imagens. A liberação do Block é o primeiro controle, e o Satellite Hub tem um teto de
+pedidos por dia. A prévia não pede nada.
 
 ---
 

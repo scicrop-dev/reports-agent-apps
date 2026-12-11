@@ -58,6 +58,7 @@ final class SatelliteHubSeriesData {
             + " SELECT a.id, a.farm_name, a.block_name, a.parcel_name, a.area_ha,"
             + " ST_Area(ST_Intersection(ST_MakeValid(a.geom), input.geom)::geography) / 1e4 AS inside_ha"
             + " FROM input JOIN " + SCHEMA + "." + AREAS + " a ON a.geom && input.geom AND ST_Intersects(a.geom, input.geom)"
+            + " WHERE ST_Area(ST_Intersection(ST_MakeValid(a.geom), input.geom)::geography) * 100 >= ? * ST_Area(a.geom::geography)"
             + " ORDER BY inside_ha DESC, a.id LIMIT " + (MAX_AREAS + 1);
 
     static final String AREA_BY_ID_SQL = "SELECT a.id, a.farm_name, a.block_name, a.parcel_name, a.area_ha,"
@@ -86,7 +87,8 @@ final class SatelliteHubSeriesData {
     private SatelliteHubSeriesData() {}
 
     /** The inputs every series Block shares: where, when and how clear an image must be. */
-    record Window(Object geometry, Long areaId, LocalDate from, LocalDate to, int days, double minValidPercent) {
+    record Window(Object geometry, Long areaId, LocalDate from, LocalDate to, int days, double minValidPercent,
+                  double minInsidePercent) {
 
         static Window of(Map<String, Object> inputs) {
             Object geometry = inputs.get("geometry");
@@ -97,16 +99,17 @@ final class SatelliteHubSeriesData {
             LocalDate to = inputs.get("to") instanceof String t && !t.isBlank() ? LocalDate.parse(t.trim()) : null;
             if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("'from' is after 'to'");
             double minValid = inputs.get("minValidPercent") instanceof Number n ? n.doubleValue() : DEFAULT_MIN_VALID_PERCENT;
-            return new Window(geometry, areaId, from, to, days, minValid);
+            double minInside = inputs.get("minInsidePercent") instanceof Number n ? n.doubleValue() : 0;
+            return new Window(geometry, areaId, from, to, days, minValid, minInside);
         }
 
         Window withTo(LocalDate newTo) {
-            return new Window(geometry, areaId, from, newTo, days, minValidPercent);
+            return new Window(geometry, areaId, from, newTo, days, minValidPercent, minInsidePercent);
         }
 
         /** The same area and image filter over the whole history up to 'to'. */
         Window wholeHistory() {
-            return new Window(geometry, areaId, null, to, WHOLE_HISTORY_DAYS, minValidPercent);
+            return new Window(geometry, areaId, null, to, WHOLE_HISTORY_DAYS, minValidPercent, minInsidePercent);
         }
     }
 
@@ -123,7 +126,7 @@ final class SatelliteHubSeriesData {
 
     static Areas areas(JdbcTemplate jdbc, Window window) {
         List<Map<String, Object>> rows = window.geometry() != null
-                ? jdbc.queryForList(AREAS_BY_GEOMETRY_SQL, geoJson(window.geometry()))
+                ? jdbc.queryForList(AREAS_BY_GEOMETRY_SQL, geoJson(window.geometry()), window.minInsidePercent())
                 : jdbc.queryForList(AREA_BY_ID_SQL, window.areaId());
         if (window.geometry() == null && rows.isEmpty()) {
             throw new IllegalArgumentException("Satellite Hub area " + window.areaId() + " not found");

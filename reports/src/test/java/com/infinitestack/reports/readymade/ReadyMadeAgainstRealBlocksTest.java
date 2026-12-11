@@ -30,6 +30,7 @@ import com.infinitestack.reports.blocks.car.CarPropertyBlock;
 import com.infinitestack.reports.blocks.car.CarPropertyGeometryBlock;
 import com.infinitestack.reports.blocks.car.CarPropertyMapBlock;
 import com.infinitestack.reports.blocks.car.ReportAreaBlock;
+import com.infinitestack.reports.blocks.skillslab.SkillsLabPythonBlock;
 import com.infinitestack.reports.config.ReportsLimits;
 import com.infinitestack.reports.engine.block.BlockDefinition;
 import com.infinitestack.reports.engine.block.BlockPort;
@@ -42,6 +43,7 @@ import com.infinitestack.reports.blocks.brgeo.BrGeoBiomesBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProductionBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProgressBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
+import com.infinitestack.reports.blocks.brgeo.EnvironmentalOverlapsBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherDailyBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherRainfallBlockAccess;
 import com.infinitestack.reports.blocks.brgeo.BrGeoDeterAlertsBlock;
@@ -53,6 +55,7 @@ import com.infinitestack.reports.blocks.cropcal.CropCalendarBlock;
 import com.infinitestack.reports.blocks.cropcal.CropCalendarSettings;
 import com.infinitestack.reports.blocks.isgeosam.IsGeoSamFieldCandidatesBlock;
 import com.infinitestack.reports.blocks.isgeosam.IsGeoSamSettings;
+import com.infinitestack.reports.blocks.sathub.SatelliteHubAreaRequestBlock;
 import com.infinitestack.reports.blocks.sathub.SatelliteHubLatestImageBlock;
 import com.infinitestack.reports.template.HtmlSanitizer;
 import com.infinitestack.reports.template.TemplateRenderer;
@@ -73,6 +76,7 @@ class ReadyMadeAgainstRealBlocksTest {
                 new BrGeoMunicipalitiesBlock(null), new BrGeoBiomesBlock(null), new BrGeoEmbargoesBlock(null),
                 new BrGeoDeterAlertsBlock(null), new BrGeoProdesBlock(null), new BrGeoCropProductionBlock(null),
                 new SatelliteHubIndexSeriesBlock(null), new SatelliteHubLatestImageBlock(null, null, null),
+                new SatelliteHubAreaRequestBlock(null, null),
                 new BrGeoZarcRiskBlock(null), new BrGeoCropProgressBlock(null), new BrWeatherDailyBlock(null),
                 BrWeatherRainfallBlockAccess.create(null, Path.of("/nonexistent")),
                 new IsGeoSamFieldCandidatesBlock(null, null, new IsGeoSamSettings("reports", "is-geo-sam", "", "/nonexistent", "/nonexistent")),
@@ -81,7 +85,8 @@ class ReadyMadeAgainstRealBlocksTest {
                 new BrWeatherWaterBalanceBlock(null, "/nonexistent"), new BrWeatherTemperatureAnomalyBlock(null),
                 new BrGeoSoilUnitsBlock(null), new BrGeoSoilProfilesBlock(null), new BrGeoCensusEvidenceBlock(null),
                 new BrGeoCropProductionHistoryBlock(null), new BrGeoZarcCultivarsBlock(null),
-                new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null));
+                new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null),
+                new SkillsLabPythonBlock(null), new EnvironmentalOverlapsBlock(null));
     }
 
     @Test

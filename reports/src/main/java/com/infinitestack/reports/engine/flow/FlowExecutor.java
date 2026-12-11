@@ -3,9 +3,11 @@ package com.infinitestack.reports.engine.flow;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,6 +59,33 @@ public class FlowExecutor {
     }
 
     public FlowRun run(ValidatedFlow flow, Map<String, Object> inputs, ExecutionMetadata metadata) {
+        return run(flow, inputs, metadata, Map.of());
+    }
+
+    /**
+     * Goes on with an execution that had pending nodes: runs them again, and the nodes fed by them,
+     * and keeps what the others produced. Stops early when a node is still pending.
+     */
+    public FlowRun resume(ValidatedFlow flow, Map<String, Object> inputs, ExecutionMetadata metadata, List<BlockRun> previous) {
+        Map<String, BlockRun> kept = new LinkedHashMap<>();
+        previous.forEach(run -> kept.put(run.nodeId(), run));
+        Set<String> again = new HashSet<>();
+        for (ValidatedFlow.Step step : flow.steps()) {
+            BlockRun before = kept.get(step.node().id());
+            boolean fedByOne = step.bindings().values().stream()
+                    .anyMatch(b -> b instanceof Binding.FromNode from && again.contains(from.nodeId()));
+            if (before == null || fedByOne || step.block().pending(before.outputs())) again.add(step.node().id());
+        }
+        kept.keySet().removeAll(again);
+        return run(flow, inputs, metadata, kept);
+    }
+
+    /** Whether some node of the Flow says its data is still being prepared. */
+    public static boolean pending(ValidatedFlow flow, Map<String, Map<String, Object>> values) {
+        return flow.steps().stream().anyMatch(s -> values.containsKey(s.node().id()) && s.block().pending(values.get(s.node().id())));
+    }
+
+    private FlowRun run(ValidatedFlow flow, Map<String, Object> inputs, ExecutionMetadata metadata, Map<String, BlockRun> kept) {
         ExecutionContext context = new ExecutionContext(inputs);
         List<BlockRun> runs = new ArrayList<>();
         Instant deadline = Instant.now().plusSeconds(limits.executionTimeoutSeconds());
@@ -66,6 +95,13 @@ public class FlowExecutor {
             BlockDefinition definition = step.block().definition();
             String nodeId = step.node().id();
             Instant startedAt = Instant.now();
+            BlockRun before = kept.get(nodeId);
+            if (before != null) {
+                context.put(nodeId, before.outputs());
+                runs.add(before);
+                position++;
+                continue;
+            }
 
             Map<String, Object> blockInputs = new LinkedHashMap<>();
             String problem = null;
@@ -146,6 +182,7 @@ public class FlowExecutor {
             log.info("[REPORTS] report={} version={} execution={} node={} block={} status=completed duration={}ms",
                     metadata.reportId(), metadata.reportVersion(), metadata.executionId(), nodeId, definition.id(), durationMs);
             position++;
+            if (!kept.isEmpty() && step.block().pending(outputs)) return new FlowRun(context, runs, null);
         }
         return new FlowRun(context, runs, null);
     }

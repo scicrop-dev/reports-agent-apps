@@ -20,10 +20,28 @@ public final class TestBlocks {
     private TestBlocks() {}
 
     public static List<ReportBlock> all() {
-        return List.of(new Upper(), new Sum(), new Slow(), new Failing(), new NeedsTable());
+        return List.of(new Upper(), new Sum(), new Slow(), new Failing(), new NeedsTable(), new Preparing());
     }
 
     /** text -> upper-cased text. */
+    /** Data prepared elsewhere: pending until {@link #READY}. */
+    public static final class Preparing implements ReportBlock {
+        public static final java.util.concurrent.atomic.AtomicBoolean READY = new java.util.concurrent.atomic.AtomicBoolean();
+
+        @Override public BlockDefinition definition() {
+            return new BlockDefinition("test-preparing", "Preparing", "Data prepared elsewhere", "1.0.0", List.of(),
+                    List.of(BlockPort.required("text", DataType.STRING, "state"), BlockPort.required("pending", DataType.BOOLEAN, "not ready")),
+                    List.of(), null);
+        }
+        @Override public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
+            if (READY.get()) return Map.of("text", "ready", "pending", false);
+            return metadata.lastAttempt() ? Map.of("text", "gave up", "pending", false) : Map.of("text", "preparing", "pending", true);
+        }
+        @Override public boolean pending(Map<String, Object> outputs) {
+            return Boolean.TRUE.equals(outputs.get("pending"));
+        }
+    }
+
     public static final class Upper implements ReportBlock {
         @Override public BlockDefinition definition() {
             return new BlockDefinition("test-upper", "Upper", "Upper-cases a text", "1.0.0",

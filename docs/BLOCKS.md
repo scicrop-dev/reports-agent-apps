@@ -281,7 +281,7 @@ medem tudo em hectares geodésicos. Timeout de 30 s (consulta 25 s).
 | `brgeo-municipalities` | `geometry` | `municipalities[] {ibgeCode, name, uf, intersectionHa, percentOfArea}`, `main`, `mainIbgeCode` (number, para ligar em Blocks por município), `mainUf` (sigla, para o `brgeo-crop-progress`), `count`, `areaHa`, `edition` | `ibge_municipality` (edição mais recente) |
 | `brgeo-biomes` | `geometry` | `biomes[] {code, name, intersectionHa, percentOfArea}`, `mainBiome`, `count`, `areaHa`, `edition` | `ibge_biome` |
 | `brgeo-embargoes` | `geometry`, `includeInactive?` (default true) | `embargoes[]` (até 100, ativos primeiro) `{term, series, seqTad, status, active, lifted, cancelled, formStatus, embargoedAt, liftedAt, liftType, changedAt, areaType, deterProdes, embargoedAreaHa, overlapHa, matchedBy, uf, municipalityIbge, processNumber, infractionNotice, judicialDecisions}`, `count`, `activeCount`, `hasActive`, `activeOverlapHa`, `lastEmbargoAt`, `truncated` | `ibama_embargo`, `ibama_embargo_decision` |
-| `brgeo-deter-alerts` | `geometry`, `dateFrom?`, `dateTo?` | `alerts[]` (até 200, mais novos primeiro), `byClass[] {className, count, overlapHa, firstDate, lastDate}`, `count`, `totalOverlapHa`, `lastAlertDate`, `monitored`, `coverage[]`, `truncated` | `inpe_deter_alert`, `ibge_biome` |
+| `brgeo-deter-alerts` | `geometry`, `dateFrom?`, `dateTo?` | `alerts[]` (até 200, mais novos primeiro), `byClass[] {className, classLabel, count, overlapHa, firstDate, lastDate}`, `count`, `totalOverlapHa`, `lastAlertDate`, `monitored`, `coverage[]`, `truncated` | `inpe_deter_alert`, `ibge_biome` |
 | `brgeo-prodes` | `geometry`, `yearFrom?` | `byYear[] {product, productName, year, polygons, deforestedHa}`, `byProduct[] {..., firstYear, lastYear, deforestedHa, sinceCutoffHa}`, `count`, `maxDeforestedHa`, `lastYear`, `monitored`, `coverage[]` (com `lastYear` carregado) | `inpe_prodes_increment`, `ibge_biome` |
 | `brgeo-crop-production` | `municipalityIbge` (number), `year?`, `limit?` (15) | `year`, `crops[] {product, plantedHa, harvestedHa, quantity, quantityUnit, yieldKgHa, valueThousandBrl, shareOfHarvestedPercent}`, `count`, `totalHarvestedHa`, `totalValueThousandBrl`, `truncated`, `uf` (do código IBGE, para o `brgeo-crop-progress`) | `ibge_pam_value`, `ibge_pam_product` (SIDRA 5457) |
 | `brgeo-zarc-risk` | `municipalityIbge` (number), `crop`, `season?` (a mais recente), `soil?`, `cultivarGroup?`, `limit?` (30) | `found`, `message`, `crop`, `season`, `uf`, `municipality`, `ordinance`, `ordinanceDate`, `rows[] {croppingSystem, climateType, cultivarGroup, soil, risk[36], cells[36] {period, risk, label}, indicatedPeriods, lowestRisk, windows[] {risk, fromPeriod, toPeriod, from, to, label}}`, `count`, `truncated`, `periods[36] {period, from, to, label}`, `availableCrops`, `matchedBy` (`code`/`name`, 1.1.0) | `zarc_risk` (SISZARC), `ibge_municipality` (nome, 1.1.0) |
@@ -291,6 +291,7 @@ medem tudo em hectares geodésicos. Timeout de 30 s (consulta 25 s).
 | `brgeo-census-evidence` | `geometry`, `bufferM?` (500, máx. 5000), `edgeToleranceM?` (30) | `status` (`trajeto_interno`, `trajeto_de_borda`, `trajeto_proximo`, `trajeto_nao_encontrado`, `dados_indisponiveis`), `routeInside`, `routeEdge`, `routeNear`, `dataAvailable`, `insideKm`, `insideMPerHa`, `minDistanceM`, `routesCrossing`, `routesNear`, `cnefeInside`, `cnefeNearCount`, `cnefeNear[]` (até 20) `{distanceM, inside, locality, address, number, situation, municipalityIbge, lat, lon}`, `truncated`, `bufferM`, `edgeToleranceM`, `year` | `census2017_route`, `census2017_cnefe`, `ibge_municipality` |
 | `brgeo-crop-production-history` | `municipalityIbge` (number), `product`, `years?` (10), `chartVariable?` (`harvestedHa`) | `found`, `message`, `product`, `series[] {year, plantedHa, harvestedHa, quantity, unit, yieldKgHa, valueThousandBrl}`, `count`, `fromYear`, `toYear`, `unit`, `chart` (PNG data URI), `chartVariable`, `availableProducts`, `uf` | `ibge_pam_value`, `ibge_pam_product` (SIDRA 5457) |
 | `brgeo-crop-progress` | `uf` (sigla ou nome), `crop?`, `operation?` (`sowing`/`harvest`), `maxAgeDays?` (60) | `found`, `message`, `state`, `latestWeekEnd`, `items[] {crop, season, operation, operationLabel, weekEnd, pctDone, previousWeekPct, weekChangePoints, lastYearPct, avg5yPct, vsAvg5yPoints, series[] {weekEnd, pctDone}}`, `count`, `availableStates` | `conab_crop_progress` |
+| `area-environmental-overlaps` | `geometry`, `minOverlapHa?` (0,01), `nearKm?` (10, máx. 50) | `areaHa`, `bases[] {code, name, publisher, color, status, conclusive, notLoaded, partial, notMonitored, noProperty, reference, checkedAt, count, hasOverlap, overlapHa, percent}`, `rivers {status, conclusive, hasRivers, lengthKm, items[] {name, lengthKm, segments}...}`, `sources[] {name, publisher, notLoaded, noProperty, reference, checkedAt}`, `loaded {embargoes, prodes, deter, cropProduction, cropProgress, zarc, soil, protectedAreas}` (para o template não ler o vazio dos outros Blocks como "nada encontrado"), `checks[] {number, base, baseName, name, detail, overlapHa, percent, lat, lon}`, `checkCount`, `checksTruncated`, `nearby[] {base, baseName, name, detail, distanceKm, onlyPoint}`, `nearKm`, `restrictionsMap`, `waterMap` (PNG data URI), `restrictionsLegend[]`, `waterLegend[]` | `funai_indigenous_land`, `funai_indigenous_land_study`, `incra_quilombola_territory`, `mma_conservation_unit`, `ana_river_segment`, `ibama_embargo`, `inpe_prodes_increment`, `inpe_deter_alert`, `ibge_biome`, `task`; do CAR: `feicao`, `imovel_versao`, `imovel_geometria`, `carga` |
 
 Regras de cada um:
 
@@ -358,6 +359,17 @@ Regras de cada um:
   o nome mais curto. Últimos `years` anos até o mais recente publicado para o produto no município.
   `-` (zero do IBGE) sai 0; `X`, `..`, `...` saem vazios. Valor em mil reais correntes. O gráfico
   (`YearBarChart`) é PNG de barras por ano da variável `chartVariable`.
+
+- **Sobreposições (`area-environmental-overlaps`).** Timeout de 60 s. Os hectares de uma base são a união dos
+  pedaços: dois registros no mesmo lugar contam uma vez. `status` diz se o zero vale: só `loaded`
+  (`conclusive`) significa "não encontrada". `not_loaded` e `partial` vêm da tabela de controle `task` (partições
+  com `loaded_version`); `not_monitored`, do `MonitoringCoverage`; `no_property`, da falta de CAR na área, só quando os
+  imóveis do CAR estão carregados para todas as UFs dela (sem isso, `not_loaded` ou `partial`). Camada
+  do CAR só é `loaded` com carga concluída para a UF dos imóveis. Embargos: só os ativos, inclusive os que só têm
+  coordenada (`overlapHa` nulo). PRODES: de 2009 em diante, sem `prodes_legal_amz`. APP, Reserva Legal e
+  hidrografia: de todos os imóveis vigentes não cancelados que cortam a área. `checks` traz os 10 maiores por base,
+  sem o CAR. Rios são linhas: têm km, não ha; `Linha de Costa` fica de fora. Terra indígena em estudo só
+  tem ponto: entra em `nearby` com `onlyPoint`, nunca como sobreposição.
 
 **Verificado no banco de dev (2026-10-26)** com `AC-1200302-7ECA40E36E154380BC739F9CB7E33DE0`
 (IRU, 34.836 ha, Feijó/AC, encadeado a partir de `car-property-geometry`): 99,79% em Feijó e 0,21%
@@ -483,6 +495,36 @@ do Satellite Hub em modo período.
 |---|---|---|
 | `indexEnabled` | boolean | o índice está habilitado no Satellite Hub |
 
+### `sathub-index-series` — mudança na 1.2.0
+
+| Input novo | Tipo | |
+|---|---|---|
+| `minInsidePercent` | number, opcional | com `geometry`, usa só as áreas do Satellite Hub com pelo menos esse % da própria área dentro dela; default 0 (qualquer uma que toque, como antes). Evita que uma fazenda vizinha, que só encosta na divisa, entre na série |
+
+### `sathub-area-request` — Pedir o processamento de uma área
+
+Garante que o Satellite Hub tenha a área do relatório. Se as fazendas cadastradas pelo cliente já cobrem pelo
+menos metade dela, e têm valores calculados, não pede nada. Senão, pede o cadastro e o processamento
+([INTEGRATIONS.md](INTEGRATIONS.md) §1.3). Enquanto isso a execução fica `WAITING` e se completa sozinha.
+
+| Input | Tipo | |
+|---|---|---|
+| `geometry` | geometry | a área; ligue em `report-area.geometry` |
+| `name` | string, opcional | nome da área no Satellite Hub |
+| `days` | number, opcional | dias de imagens até hoje; default 365 (30 a 1830) |
+
+| Output | Tipo | |
+|---|---|---|
+| `geometry` | geometry | a mesma área. Ligue **esta** saída no `sathub-index-series`: é a ligação que faz a série rodar de novo quando a área fica pronta |
+| `status` | string | `REGISTERED`, `QUEUED`, `CATALOG`, `ANALYTICS`, `RETRYING`, `DONE`, `FAILED`, `UNAVAILABLE` ou `PREVIEW` |
+| `pending` / `failed` / `preview` | boolean | escolhem o texto da seção |
+| `message` | string, opcional | por que falhou |
+| `from` / `to` | date, opcionais | período pedido |
+
+**Blocks que esperam:** qualquer Block pode fazer a execução esperar implementando `ReportBlock.pending(outputs)`.
+Ele é chamado várias vezes para a mesma execução, então só deve perguntar, nunca repetir um trabalho; e, com
+`ExecutionMetadata.lastAttempt()`, tem de dar uma resposta final.
+
 ### `sathub-index-compare` — Comparação de índices entre satélites
 
 Séries de vários índices da mesma área lado a lado, em geral um por satélite (Sentinel-2, Landsat 8/9,
@@ -564,6 +606,8 @@ cria). O Block as lê por `to_jsonb(linha) ->> 'display_min'` (nulas se a coluna
 faixa padrão) e elas saíram do `DataRequirement`: o Block aparece também numa instância onde só os
 scripts rodaram.
 
+**1.1.0:** `until` (imagem de uma data passada), `onlyWithUntil` e o `histogram` de cada índice.
+
 O Satellite Hub só processa as áreas cadastradas nele, em agenda, e guarda estatísticas, não
 imagens. Este Block vai **à mesma fonte que o Satellite Hub usa** (STAC Earth Search da Element 84 +
 COGs Sentinel-2 L2A na AWS), lê só a janela da área e calcula os índices com as **definições do
@@ -578,6 +622,8 @@ não no Satellite Hub. Código: `blocks.sathub.SatelliteHubLatestImageBlock` + p
 | `maxCloudPercent` | number, opcional | nuvem da cena (`eo:cloud_cover`); default 40 |
 | `maxAreaCloudPercent` | number, opcional | nuvem máxima **dentro da área**; acima disso a cena é pulada e a anterior tentada; default 30 |
 | `maxAgeDays` | number, opcional | janela de busca; default 120 |
+| `until` | date, opcional | último dia da busca: a imagem é a última com poucas nuvens até ele, e `maxAgeDays` conta para trás a partir dele; default hoje |
+| `onlyWithUntil` | boolean, opcional | com `true` e sem `until`, responde `found = false` sem buscar; para um segundo nó que só mostra a imagem passada quando há data |
 | `sizePx` | number, opcional | maior lado dos PNGs, 200 a 1600; default 800 |
 
 | Output | Tipo | Conteúdo |
@@ -592,7 +638,7 @@ não no Satellite Hub. Código: `blocks.sathub.SatelliteHubLatestImageBlock` + p
 | `imageCrs` | string, opcional | CRS dos PNGs: a zona UTM da cena, ex. `EPSG:32721` |
 | `imageTransform` | array, opcional | transformação afim dos PNGs em `imageCrs`, ordem GDAL/rasterio `[pixelSizeM, 0, minX, 0, -pixelSizeM, maxY]` (canto superior esquerdo do pixel); serve para georreferenciar o recorte (world file, GeoTIFF) |
 | `imageBounds` | array, opcional | `[minLon, minLat, maxLon, maxLat]` em graus (WGS 84): caixa em torno dos quatro cantos dos PNGs, para sobrepor a imagem num mapa lon/lat (ex. `L.imageOverlay`) |
-| `indices` | array | na ordem pedida (vazia sem imagem): `{slug, name, description, image, mean, min, max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, legend [{color, value, label}]}` |
+| `indices` | array | na ordem pedida (vazia sem imagem): `{slug, name, description, image, mean, min, max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, histogram, legend [{color, value, label}]}`; `histogram` é um PNG `data:` (900 x 220) com o % dos pixels válidos em 40 faixas de `rangeMin` a `rangeMax` (valor fora da faixa conta na ponta) |
 | `candidatesTried` | number | cenas cuja nuvem sobre a área foi conferida |
 | `skipped` | array | cenas puladas por nuvem: `{id, date, areaCloudPercent}` |
 
