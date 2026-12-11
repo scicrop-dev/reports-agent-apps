@@ -67,6 +67,9 @@ não espera parado:
    período devolve o pedido que já existe. Quando ele termina, só esse Block e os ligados a ele rodam de novo, e a
    **mesma execução** passa a `COMPLETED`. O estado fica no banco: reiniciar o app não perde nada.
 4. Se o Satellite Hub falhar, recusar ou não terminar em 26 horas, a execução termina com o motivo na seção.
+5. **Nada fica guardado no Satellite Hub:** o resultado fica na execução do Reports. 24 horas depois de pronto, o
+   Hub tira a área (série, vínculos e célula de grid) e para de buscar imagens dela. Rodar o relatório de novo
+   depois disso pede e processa outra vez.
 
 **O que a instância precisa:** Satellite Hub (app **e** scripts) numa versão com pedidos de área e com os dois
 workflows liberados em `satellite-hub-workflows.json`; o Block liberado pelo admin; e, se o back restringir
