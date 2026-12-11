@@ -647,6 +647,8 @@
             let html = null;
             if (hasResult(execution)) html = await api.get('/executions/' + execution.id + '/result');
             renderRun(execution, html);
+            // the history may have been opened while it ran, showing the execution still VALIDATING
+            if (state.tab === 'executions') loadExecutions().catch(fail);
             showMessage(execution.status === 'WAITING'
                 ? 'Execution #' + execution.id + ' stored. Some sections are still being processed: the report completes by itself, you can leave this page.'
                 : 'Execution #' + execution.id + ' stored (' + execution.status + ').', hasResult(execution) ? 'ok' : 'error');
