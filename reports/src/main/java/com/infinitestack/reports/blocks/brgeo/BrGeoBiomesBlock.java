@@ -2,6 +2,7 @@ package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.BIOME;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_BIOME;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -36,10 +38,26 @@ public class BrGeoBiomesBlock implements ReportBlock {
             + " AND b.geom && input.geom AND ST_Intersects(b.geom, input.geom)"
             + " ORDER BY intersection_ha DESC NULLS LAST, b.cd_bioma";
 
+    /** {@link #SQL} on Oracle: the spatial operator cannot be the condition of an outer join, so the polygons are found first. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " edition AS (SELECT CAST(max(edition) AS NUMBER(4)) AS edition FROM " + oracle(Q_BIOME) + " WHERE valid_to IS NULL),"
+            + " hits AS (SELECT b.cd_bioma, b.nm_bioma, "
+            + OracleGeometry.overlapHectares("b.geom", "input.geom") + " AS intersection_ha"
+            + " FROM input CROSS JOIN edition JOIN " + oracle(Q_BIOME) + " b ON b.valid_to IS NULL AND b.edition = edition.edition"
+            + " WHERE SDO_ANYINTERACT(b.geom, input.geom) = 'TRUE')"
+            + " SELECT input.area_ha, edition.edition, h.cd_bioma, h.nm_bioma, h.intersection_ha"
+            + " FROM input CROSS JOIN edition LEFT JOIN hits h ON 1 = 1"
+            + " ORDER BY h.intersection_ha DESC NULLS LAST, h.cd_bioma";
+
     private final BlockQueries queries;
 
     public BrGeoBiomesBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -80,8 +98,8 @@ public class BrGeoBiomesBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
-        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(SQL, geoJson));
+        Object area = BrGeoValues.area(queries, inputs);
+        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area));
         Double areaHa = rows.isEmpty() ? 0.0 : BrGeoValues.hectares((Number) rows.get(0).get("area_ha"));
         List<Map<String, Object>> biomes = new ArrayList<>();
         for (Map<String, Object> row : rows) {

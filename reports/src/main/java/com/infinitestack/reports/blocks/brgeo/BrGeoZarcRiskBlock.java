@@ -4,6 +4,7 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.MUNICIPALITY;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_MUNICIPALITY;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_ZARC_RISK;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.ZARC_RISK;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.sql.Array;
@@ -68,10 +69,20 @@ public class BrGeoZarcRiskBlock implements ReportBlock {
     static final String NAME_SQL = "SELECT nm_mun FROM " + Q_MUNICIPALITY + " WHERE cd_mun = ? AND valid_to IS NULL"
             + " ORDER BY edition DESC LIMIT 1";
 
+    /** {@link #PAIRS_SQL} on Oracle: a scan of the scope index, which Oracle uses because a pair always has a season. */
+    static final String ORACLE_PAIRS_SQL = "SELECT DISTINCT season, crop FROM " + oracle(Q_ZARC_RISK) + " WHERE season IS NOT NULL ORDER BY season, crop";
+
+    static final String ORACLE_NAME_SQL = oracle(NAME_SQL).replace("LIMIT 1", "FETCH FIRST 1 ROWS ONLY");
+
     private final BlockQueries queries;
 
     public BrGeoZarcRiskBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -159,7 +170,7 @@ public class BrGeoZarcRiskBlock implements ReportBlock {
         int limit = inputs.get("limit") instanceof Number n ? Math.max(1, n.intValue()) : DEFAULT_LIMIT;
 
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> pairs = jdbc.queryForList(PAIRS_SQL);
+            List<Map<String, Object>> pairs = jdbc.queryForList(queries.isOracle() ? ORACLE_PAIRS_SQL : PAIRS_SQL);
             String zarcCrop = null;
             List<String> seasons = new ArrayList<>();
             for (Map<String, Object> pair : pairs) {
@@ -183,7 +194,7 @@ public class BrGeoZarcRiskBlock implements ReportBlock {
             args.add(zarcCrop);
             args.add(uf);
             args.add(cdMun);
-            List<Map<String, Object>> found = jdbc.query(String.format(RISK_SQL, placeholders), (rs, i) -> {
+            List<Map<String, Object>> found = jdbc.query(String.format(queries.isOracle() ? oracle(RISK_SQL) : RISK_SQL, placeholders), (rs, i) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("season", rs.getString("season"));
                 row.put("croppingSystem", rs.getString("cropping_system"));
@@ -194,14 +205,14 @@ public class BrGeoZarcRiskBlock implements ReportBlock {
                 row.put("municipality", rs.getString("municipality"));
                 row.put("cultivarGroup", rs.getString("cultivar_group"));
                 row.put("soil", rs.getString("soil"));
-                row.put("risk", risk(rs.getArray("risk")));
+                row.put("risk", queries.isOracle() ? risk(rs.getString("risk")) : risk(rs.getArray("risk")));
                 return row;
             }, args.toArray());
 
             String matchedBy = "code";
             List<Map<String, Object>> rows = ofMunicipality(found, cdMun, null);
             if (rows.isEmpty() && found.stream().anyMatch(r -> r.get("cdMun") == null)) {
-                List<String> names = jdbc.queryForList(NAME_SQL, String.class, cdMun);
+                List<String> names = jdbc.queryForList(queries.isOracle() ? ORACLE_NAME_SQL : NAME_SQL, String.class, cdMun);
                 if (!names.isEmpty()) {
                     rows = ofMunicipality(found, cdMun, names.get(0));
                     matchedBy = "name";
@@ -391,6 +402,16 @@ public class BrGeoZarcRiskBlock implements ReportBlock {
         int third = (period - 1) % 3;
         int day = third == 0 ? 10 : third == 1 ? 20 : YearMonth.of(2025, month).lengthOfMonth();
         return String.format("%02d/%02d", day, month);
+    }
+
+    /** On Oracle the array is a JSON text: [0, 20, 30...]. */
+    static List<Integer> risk(String json) {
+        List<Integer> out = new ArrayList<>();
+        if (json == null) return out;
+        for (String value : json.replaceAll("[\\[\\]\\s]", "").split(",")) {
+            out.add(value.isEmpty() || value.equals("null") ? 0 : Integer.parseInt(value));
+        }
+        return out;
     }
 
     private static List<Integer> risk(Array array) throws SQLException {

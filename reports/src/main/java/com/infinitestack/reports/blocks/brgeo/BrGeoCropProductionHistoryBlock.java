@@ -11,6 +11,7 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PAM_PRODUCT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PAM_VALUE;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PAM_PRODUCT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PAM_VALUE;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.time.Duration;
@@ -58,11 +59,19 @@ public class BrGeoCropProductionHistoryBlock implements ReportBlock {
             + " AND v.variable_id IN (" + PLANTED + ", " + HARVESTED + ", " + QUANTITY + ", " + YIELD + ", " + VALUE + ")"
             + " ORDER BY v.year, v.variable_id";
 
+    static final String ORACLE_PRODUCTS_SQL = oracle(PRODUCTS_SQL).replace("ORDER BY name", "ORDER BY " + BrGeoValues.oracleText("name"));
+    static final String ORACLE_SERIES_SQL = oracle(SERIES_SQL);
+
     private final BlockQueries queries;
     private final YearBarChart chart = new YearBarChart();
 
     public BrGeoCropProductionHistoryBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -138,14 +147,14 @@ public class BrGeoCropProductionHistoryBlock implements ReportBlock {
         String uf = BrazilianStates.ofMunicipality(cdMun).map(BrazilianStates.State::uf).orElse(null);
 
         return queries.read(Duration.ofSeconds(15), jdbc -> {
-            List<Map<String, Object>> products = jdbc.queryForList(PRODUCTS_SQL);
+            List<Map<String, Object>> products = jdbc.queryForList(queries.isOracle() ? ORACLE_PRODUCTS_SQL : PRODUCTS_SQL);
             List<String> names = products.stream().map(p -> p.get("name").toString()).toList();
             Map<String, Object> match = matchProduct(products, product);
             if (match == null) return notFound("the PAM has no crop '" + product + "'", variable, names, uf);
 
             int productId = ((Number) match.get("product_id")).intValue();
             String name = match.get("name").toString();
-            List<Map<String, Object>> rows = jdbc.queryForList(SERIES_SQL, cdMun, productId, cdMun, productId, years);
+            List<Map<String, Object>> rows = jdbc.queryForList(queries.isOracle() ? ORACLE_SERIES_SQL : SERIES_SQL, cdMun, productId, cdMun, productId, years);
             List<Map<String, Object>> series = series(rows);
             if (series.isEmpty()) {
                 Map<String, Object> out = notFound("the PAM has no " + name + " in municipality " + cdMun, variable, names, uf);

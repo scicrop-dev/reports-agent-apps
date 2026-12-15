@@ -6,9 +6,11 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PEDOLOGY_POINT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PEDOLOGY_ANALYSIS;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PEDOLOGY_HORIZON;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PEDOLOGY_POINT;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -66,6 +69,16 @@ public class BrGeoSoilProfilesBlock implements ReportBlock {
             + " WHERE h.valid_to IS NULL AND h.edition = ? AND h.cod_ponto = ANY (?)"
             + " ORDER BY h.cod_ponto, h.limite_superior_cm NULLS LAST, h.id, a.id";
 
+    /** {@link #POINTS_SQL} on Oracle. Parameters: area, {@link OracleGeometry#within}, limit. */
+    static final String ORACLE_POINTS_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " edition AS (SELECT CAST(max(edition) AS NUMBER(4)) AS edition FROM " + oracle(Q_PEDOLOGY_POINT) + " WHERE valid_to IS NULL)"
+            + " SELECT edition.edition, p.cod_ponto, p.id_ponto, p.tipo_ponto, p.ordem, p.subordem, p.grande_grupo,"
+            + " p.textura, p.drenagem, p.relevo, p.geom.SDO_POINT.X AS lon, p.geom.SDO_POINT.Y AS lat, "
+            + OracleGeometry.distance("p.geom", "input.geom") + " AS distance_m"
+            + " FROM input CROSS JOIN edition JOIN " + oracle(Q_PEDOLOGY_POINT) + " p ON p.valid_to IS NULL AND p.edition = edition.edition"
+            + " WHERE SDO_WITHIN_DISTANCE(p.geom, input.geom, ?) = 'TRUE'"
+            + " ORDER BY distance_m, p.cod_ponto FETCH FIRST ? ROWS ONLY";
+
     /** One horizon with its depth (cm) and granulometry (g/kg); any value may be missing. */
     record Layer(Integer topCm, Integer bottomCm, Double sand, Double silt, Double clay) {}
 
@@ -76,6 +89,11 @@ public class BrGeoSoilProfilesBlock implements ReportBlock {
 
     public BrGeoSoilProfilesBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -138,20 +156,29 @@ public class BrGeoSoilProfilesBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         double radiusKm = inputs.get("radiusKm") instanceof Number n && n.doubleValue() > 0
                 ? Math.min(MAX_RADIUS_KM, n.doubleValue()) : DEFAULT_RADIUS_KM;
         int limit = inputs.get("limit") instanceof Number n ? Math.max(1, Math.min(MAX_LIMIT, n.intValue())) : DEFAULT_LIMIT;
         double radiusM = radiusKm * 1000;
 
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> points = jdbc.queryForList(POINTS_SQL, geoJson, radiusM, radiusM, limit);
+            List<Map<String, Object>> points = queries.isOracle()
+                    ? jdbc.queryForList(ORACLE_POINTS_SQL, area, OracleGeometry.within(radiusM), limit)
+                    : jdbc.queryForList(POINTS_SQL, area, radiusM, radiusM, limit);
             Object edition = points.isEmpty() ? null : points.get(0).get("edition");
             Map<Integer, List<Map<String, Object>>> horizonRows = new LinkedHashMap<>();
             if (!points.isEmpty()) {
                 Integer[] codes = points.stream().map(p -> p.get("cod_ponto")).filter(c -> c != null)
                         .map(c -> ((Number) c).intValue()).toArray(Integer[]::new);
-                jdbc.query(con -> {
+                if (queries.isOracle()) {
+                    List<Object> args = new ArrayList<>(List.of(edition));
+                    args.addAll(List.of(codes));
+                    String sql = oracle(HORIZONS_SQL).replace("= ANY (?)", "IN (" + String.join(", ", Collections.nCopies(codes.length, "?")) + ")");
+                    for (Map<String, Object> row : codes.length == 0 ? List.<Map<String, Object>>of() : jdbc.queryForList(sql, args.toArray())) {
+                        horizonRows.computeIfAbsent(((Number) row.get("cod_ponto")).intValue(), k -> new ArrayList<>()).add(row);
+                    }
+                } else jdbc.query(con -> {
                     var ps = con.prepareStatement(HORIZONS_SQL);
                     ps.setObject(1, ((Number) edition).intValue());
                     ps.setArray(2, con.createArrayOf("integer", codes));

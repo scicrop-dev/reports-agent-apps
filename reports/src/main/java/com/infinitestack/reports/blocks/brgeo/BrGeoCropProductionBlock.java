@@ -4,6 +4,7 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PAM_PRODUCT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PAM_VALUE;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PAM_PRODUCT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PAM_VALUE;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.time.Duration;
@@ -48,10 +49,18 @@ public class BrGeoCropProductionBlock implements ReportBlock {
             + " LEFT JOIN " + Q_PAM_PRODUCT + " p ON p.table_id = v.table_id AND p.product_id = v.product_id AND p.valid_to IS NULL"
             + " ORDER BY v.product_id";
 
+    /** {@link #SQL} on Oracle, which before 23ai has no SELECT without FROM. */
+    static final String ORACLE_SQL = oracle(SQL).replace("valid_to IS NULL)) AS year)", "valid_to IS NULL)) AS year FROM dual)");
+
     private final BlockQueries queries;
 
     public BrGeoCropProductionBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -114,7 +123,7 @@ public class BrGeoCropProductionBlock implements ReportBlock {
         int limit = inputs.get("limit") instanceof Number n ? Math.max(1, n.intValue()) : DEFAULT_LIMIT;
 
         List<Map<String, Object>> rows = queries.read(Duration.ofSeconds(15),
-                jdbc -> jdbc.queryForList(SQL, year, cdMun, cdMun));
+                jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, year, cdMun, cdMun));
 
         Map<Integer, Map<String, Object>> byProduct = new LinkedHashMap<>();
         Object usedYear = null;

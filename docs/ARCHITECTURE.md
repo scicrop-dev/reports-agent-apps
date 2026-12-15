@@ -1323,8 +1323,8 @@ O host informa o banco em `IS_DESTINATION_DB` e as credenciais em `SPRING_DATASO
 
 Criar, editar, publicar, executar, gerar PDF e evidências funcionam nos dois. Já um Block só roda no Oracle quando
 declara `supportsOracle()` (BLOCKS.md §1): os demais aparecem com a situação `UNSUPPORTED`, não podem ser
-liberados, e um relatório que os usa diz isso na validação. Hoje leem o Oracle os Blocks do Satellite Hub e o
-`report-area` com polígono. Por alguns segundos depois de uma tabela mudar de estrutura, o Oracle recusa lê-la em
+liberados, e um relatório que os usa diz isso na validação. Hoje leem o Oracle os Blocks do Satellite Hub, os
+`brgeo-*` (com as tabelas que o BR Geo cria no Oracle) e o `report-area` com polígono. Por alguns segundos depois de uma tabela mudar de estrutura, o Oracle recusa lê-la em
 transação read-only (ORA-01466); o `BlockQueries` espera e tenta mais uma vez. No Oracle também não há a aba GIS da Data Library
 (`GisAreas`) nem a criação das tabelas do is-geo-sam.
 

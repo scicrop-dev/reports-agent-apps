@@ -32,7 +32,10 @@ public final class OracleGeometry {
     /** A geometry parameter made valid, as ST_MakeValid does; bind it with {@link #param}. */
     public static final String VALID_PARAM = "SDO_UTIL.RECTIFY_GEOMETRY(?, " + TOLERANCE + ")";
 
-    private static final int SRID = 4326;
+    /** WGS 84, the one of Satellite Hub. */
+    public static final int WGS84 = 4326;
+    /** SIRGAS 2000, the one of BR Geo. */
+    public static final int SIRGAS_2000 = 4674;
 
     private OracleGeometry() {}
 
@@ -41,17 +44,41 @@ public final class OracleGeometry {
         return "COALESCE(SDO_GEOM.SDO_AREA(" + geometry + ", " + TOLERANCE + ", 'unit=SQ_M') / 10000, 0)";
     }
 
-    /** The polygons of a GeoJSON geometry (the object, not its text) as a query parameter. */
-    public static SqlTypeValue param(Object geoJson) {
-        Shape shape = shape(geoJson);
-        return (statement, index, sqlType, typeName) ->
-                statement.setObject(index, struct(statement.getConnection(), shape));
+    /** Hectares of {@code area} covered by {@code polygon}. Does not cut when the polygon has all of it, the usual case of a municipality or a biome. */
+    public static String overlapHectares(String polygon, String area) {
+        return "CASE WHEN SDO_GEOM.RELATE(" + polygon + ", 'CONTAINS+COVERS+EQUAL', " + area + ", " + TOLERANCE + ") <> 'FALSE' THEN "
+                + hectares(area) + " ELSE " + hectares("SDO_GEOM.SDO_INTERSECTION(" + polygon + ", " + area + ", " + TOLERANCE + ")") + " END";
     }
 
-    private static Struct struct(Connection connection, Shape shape) throws SQLException {
+    /** Distance between two geometries, in metres. */
+    public static String distance(String a, String b) {
+        return "SDO_GEOM.SDO_DISTANCE(" + a + ", " + b + ", " + TOLERANCE + ", 'unit=M')";
+    }
+
+    /** The parameter of SDO_WITHIN_DISTANCE for a distance in metres. */
+    public static String within(double metres) {
+        return "distance=" + BigDecimal.valueOf(Math.max(metres, 0.05)).toPlainString() + " unit=M";
+    }
+
+    /** {@link #param(Object, int)} in WGS 84. */
+    public static SqlTypeValue param(Object geoJson) {
+        return param(geoJson, WGS84);
+    }
+
+    /**
+     * The polygons of a GeoJSON geometry (the object, not its text) as a query parameter. {@code srid}
+     * must be the one of the column it is compared with.
+     */
+    public static SqlTypeValue param(Object geoJson, int srid) {
+        Shape shape = shape(geoJson);
+        return (statement, index, sqlType, typeName) ->
+                statement.setObject(index, struct(statement.getConnection(), shape, srid));
+    }
+
+    private static Struct struct(Connection connection, Shape shape, int srid) throws SQLException {
         OracleConnection oracle = connection.unwrap(OracleConnection.class);
         return oracle.createStruct("MDSYS.SDO_GEOMETRY", new Object[] {
-                shape.polygons() == 1 ? 2003 : 2007, SRID, null,
+                shape.polygons() == 1 ? 2003 : 2007, srid, null,
                 oracle.createOracleArray("MDSYS.SDO_ELEM_INFO_ARRAY", shape.elements()),
                 oracle.createOracleArray("MDSYS.SDO_ORDINATE_ARRAY", shape.ordinates())});
     }
@@ -161,6 +188,28 @@ public final class OracleGeometry {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("type", polygons.size() == 1 ? "Polygon" : "MultiPolygon");
         out.put("coordinates", polygons.size() == 1 ? polygons.get(0) : polygons);
+        return out;
+    }
+
+    /** The lines of an SDO_GEOMETRY column, and the rings of its polygons, as sequences of {longitude, latitude}. */
+    public static List<double[][]> paths(Object column) throws SQLException {
+        List<double[][]> out = new ArrayList<>();
+        if (!(column instanceof Struct struct)) return out;
+        Object[] attributes = struct.getAttributes();
+        if (attributes[3] == null || attributes[4] == null) return out;
+        int dimensions = Math.max(2, ((Number) attributes[0]).intValue() / 1000);
+        double[] elements = numbers(attributes[3]);
+        double[] ordinates = numbers(attributes[4]);
+        for (int i = 0; i + 2 < elements.length; i += 3) {
+            int type = (int) elements[i + 1];
+            if (type != 2 && type != 1003 && type != 2003) continue;
+            if (elements[i + 2] != 1) throw new IllegalStateException("SDO_GEOMETRY with arcs is not supported");
+            int from = (int) elements[i] - 1;
+            int to = i + 3 < elements.length ? (int) elements[i + 3] - 1 : ordinates.length;
+            double[][] path = new double[(to - from) / dimensions][];
+            for (int k = 0; k < path.length; k++) path[k] = new double[] {ordinates[from + k * dimensions], ordinates[from + k * dimensions + 1]};
+            out.add(path);
+        }
         return out;
     }
 

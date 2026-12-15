@@ -1,6 +1,7 @@
 package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_BIOME;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -9,6 +10,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.infinitestack.reports.engine.block.BlockQueries;
 
 /**
  * Which deforestation monitoring products cover an area. DETER and PRODES are published per biome,
@@ -28,9 +31,9 @@ final class MonitoringCoverage {
 
     /**
      * One row per product: {product, productName, biome, intersectsArea, loaded, lastYear (PRODES only)}.
-     * Runs inside the caller's read-only transaction; {@code table} is the qualified product table.
+     * Runs inside the caller's read-only transaction; {@code area} comes from {@link BrGeoValues#area} and {@code table} is the qualified product table.
      */
-    static List<Map<String, Object>> check(JdbcTemplate jdbc, String geoJson, String table, List<Product> products,
+    static List<Map<String, Object>> check(BlockQueries queries, JdbcTemplate jdbc, Object area, String table, List<Product> products,
                                            boolean withLastYear) {
         String values = products.stream().map(p -> "('" + p.id() + "', " + p.biomeCode() + ")")
                 .collect(Collectors.joining(", "));
@@ -44,7 +47,7 @@ final class MonitoringCoverage {
                 + " FROM products p CROSS JOIN input CROSS JOIN edition"
                 + " LEFT JOIN " + Q_BIOME + " b ON b.valid_to IS NULL AND b.edition = edition.edition AND b.cd_bioma = p.biome_code"
                 + " ORDER BY p.product";
-        List<Map<String, Object>> rows = jdbc.queryForList(sql, geoJson);
+        List<Map<String, Object>> rows = jdbc.queryForList(queries.isOracle() ? oracleSql(table, products, withLastYear) : sql, area);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Product product : products) {
             Map<String, Object> row = rows.stream().filter(r -> product.id().equals(r.get("product"))).findFirst().orElse(Map.of());
@@ -52,12 +55,26 @@ final class MonitoringCoverage {
             item.put("product", product.id());
             item.put("productName", product.name());
             item.put("biome", row.get("nm_bioma"));
-            item.put("intersectsArea", Boolean.TRUE.equals(row.get("intersects_area")));
-            item.put("loaded", Boolean.TRUE.equals(row.get("loaded")));
+            item.put("intersectsArea", Boolean.TRUE.equals(BlockQueries.flag(row.get("intersects_area"))));
+            item.put("loaded", Boolean.TRUE.equals(BlockQueries.flag(row.get("loaded"))));
             if (withLastYear) item.put("lastYear", row.get("last_year"));
             out.add(item);
         }
         return out;
+    }
+
+    private static String oracleSql(String table, List<Product> products, boolean withLastYear) {
+        String values = products.stream().map(p -> "SELECT '" + p.id() + "' AS product, " + p.biomeCode() + " AS biome_code FROM dual")
+                .collect(Collectors.joining(" UNION ALL "));
+        String ofProduct = " FROM " + oracle(table) + " t WHERE t.product = p.product AND t.valid_to IS NULL";
+        return "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ", products AS (" + values + "),"
+                + " biomes AS (SELECT id, cd_bioma, nm_bioma FROM " + oracle(Q_BIOME) + " WHERE valid_to IS NULL AND edition ="
+                + " (SELECT max(edition) FROM " + oracle(Q_BIOME) + " WHERE valid_to IS NULL)),"
+                + " touched AS (SELECT b.id FROM input CROSS JOIN " + oracle(Q_BIOME) + " b WHERE SDO_ANYINTERACT(b.geom, input.geom) = 'TRUE')"
+                + " SELECT p.product, b.nm_bioma, CASE WHEN b.id IN (SELECT id FROM touched) THEN 1 ELSE 0 END AS intersects_area,"
+                + " CASE WHEN EXISTS (SELECT 1" + ofProduct + ") THEN 1 ELSE 0 END AS loaded"
+                + (withLastYear ? ", (SELECT max(t.year)" + ofProduct + ") AS last_year" : "")
+                + " FROM products p LEFT JOIN biomes b ON b.cd_bioma = p.biome_code ORDER BY p.product";
     }
 
     /** At least one product that covers the area is loaded. */

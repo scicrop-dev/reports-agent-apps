@@ -3,6 +3,7 @@ package com.infinitestack.reports.blocks.brgeo;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.BIOME;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.DETER_ALERT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_DETER_ALERT;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -44,6 +46,14 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
             + " AND (CAST(? AS date) IS NULL OR a.view_date <= CAST(? AS date))"
             + " ORDER BY a.view_date DESC, a.classname";
 
+    /** {@link #SQL} on Oracle, with the same parameters. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE
+            + " SELECT a.product, a.classname, a.view_date, a.satellite, a.sensor, " + OracleGeometry.overlapHectares("a.geom", "input.geom") + " AS overlap_ha"
+            + " FROM input CROSS JOIN " + oracle(Q_DETER_ALERT) + " a WHERE a.valid_to IS NULL AND SDO_ANYINTERACT(a.geom, input.geom) = 'TRUE'"
+            + " AND (? IS NULL OR a.view_date >= TO_DATE(?, 'YYYY-MM-DD'))"
+            + " AND (? IS NULL OR a.view_date <= TO_DATE(?, 'YYYY-MM-DD'))"
+            + " ORDER BY a.view_date DESC, " + BrGeoValues.oracleText("a.classname");
+
     private final BlockQueries queries;
 
     public BrGeoDeterAlertsBlock(BlockQueries queries) {
@@ -60,6 +70,11 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
 
     static String classLabel(String className) {
         return className == null ? null : CLASS_LABELS.getOrDefault(className, className);
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -115,12 +130,12 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         Object dateFrom = inputs.get("dateFrom");
         Object dateTo = inputs.get("dateTo");
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> rows = jdbc.queryForList(SQL, geoJson, dateFrom, dateFrom, dateTo, dateTo);
-            List<Map<String, Object>> coverage = MonitoringCoverage.check(jdbc, geoJson, Q_DETER_ALERT, PRODUCTS, false);
+            List<Map<String, Object>> rows = jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area, dateFrom, dateFrom, dateTo, dateTo);
+            List<Map<String, Object>> coverage = MonitoringCoverage.check(queries, jdbc, area, Q_DETER_ALERT, PRODUCTS, false);
 
             List<Map<String, Object>> alerts = new ArrayList<>();
             Map<String, double[]> areaByClass = new TreeMap<>();

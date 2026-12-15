@@ -12,6 +12,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.infinitestack.reports.engine.DataType;
 import com.infinitestack.reports.engine.block.BlockPort;
+import com.infinitestack.reports.engine.block.BlockQueries;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 
 /**
  * Conventions shared by the BR Geo Blocks. Most of them receive an area as a GeoJSON geometry
@@ -37,6 +39,28 @@ final class BrGeoValues {
      */
     static final String INPUT_CTE = "input AS (SELECT g.geom, ST_Area(g.geom::geography) / 1e4 AS area_ha"
             + " FROM (SELECT ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(?), 4674)), 3) AS geom) g)";
+
+    /**
+     * {@link #INPUT_CTE} on Oracle. Takes one parameter, from {@link #area}.
+     * INLINE is not for speed: when Oracle keeps the result in a temporary table, a query that uses it in
+     * the two sides of a UNION ALL fails with ORA-12899.
+     */
+    static final String ORACLE_INPUT_CTE = "input AS (SELECT /*+ INLINE */ g.geom, " + OracleGeometry.hectares("g.geom") + " AS area_ha"
+            + " FROM (SELECT " + OracleGeometry.VALID_PARAM + " AS geom FROM dual) g)";
+
+    /** The geometry input as the parameter of the input CTE of the destination database. */
+    static Object area(BlockQueries queries, Map<String, Object> inputs) {
+        String geoJson = geoJson(inputs);
+        return queries.isOracle() ? OracleGeometry.param(inputs.get("geometry"), OracleGeometry.SIRGAS_2000) : geoJson;
+    }
+
+    /**
+     * A text column that is sorted or compared on Oracle, where BR Geo keeps most texts as CLOB. The
+     * start of the text is enough to order it.
+     */
+    static String oracleText(String column) {
+        return "DBMS_LOB.SUBSTR(" + column + ", 1000)";
+    }
 
     /** The geometry input as GeoJSON text, for {@code ST_GeomFromGeoJSON}. */
     static String geoJson(Map<String, Object> inputs) {

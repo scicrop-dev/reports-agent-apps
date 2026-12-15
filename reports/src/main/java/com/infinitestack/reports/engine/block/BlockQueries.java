@@ -3,6 +3,7 @@ package com.infinitestack.reports.engine.block;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 
 import javax.sql.DataSource;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -82,7 +84,12 @@ public class BlockQueries {
     private <T> T readOnce(Duration timeout, Function<JdbcTemplate, T> work) {
         return readOnly.execute(status -> {
             if (oracle) {
-                JdbcTemplate timed = new JdbcTemplate(jdbc.getDataSource());
+                JdbcTemplate timed = new JdbcTemplate(jdbc.getDataSource()) {
+                    @Override
+                    protected RowMapper<Map<String, Object>> getColumnMapRowMapper() {
+                        return new OracleRowMapper();
+                    }
+                };
                 timed.setQueryTimeout((int) Math.max(1, timeout.toSeconds()));
                 return work.apply(timed);
             }

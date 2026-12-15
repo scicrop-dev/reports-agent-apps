@@ -6,6 +6,7 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.MUNICIPALITY;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_CENSUS_CNEFE;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_CENSUS_ROUTE;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_MUNICIPALITY;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.infinitestack.reports.engine.DataType;
@@ -22,6 +24,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -86,10 +89,61 @@ public class BrGeoCensusEvidenceBlock implements ReportBlock {
             + " AND ST_DWithin(c.geom::geography, zone.geom::geography, ?)) s"
             + " ORDER BY s.distance_m, s.record_id LIMIT ?";
 
+    private static final String INSIDE = "SDO_GEOM.SDO_INTERSECTION(r.geom, input.geom, " + OracleGeometry.TOLERANCE + ")";
+
+    /** {@link #ROUTES_SQL} on Oracle, without core_m: see {@link EdgeStrip}. Parameters: area, {@link OracleGeometry#within}. */
+    static final String ORACLE_ROUTES_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " near AS (SELECT SDO_GEOM.SDO_LENGTH(" + INSIDE + ", " + OracleGeometry.TOLERANCE + ", 'unit=M') AS inside_m,"
+            + " CASE WHEN " + oracleTouches("r.geom", "input.geom") + " THEN 1 ELSE 0 END AS crossing, "
+            + OracleGeometry.distance("r.geom", "input.geom") + " AS distance_m"
+            + " FROM input CROSS JOIN " + oracle(Q_CENSUS_ROUTE) + " r WHERE r.valid_to IS NULL AND SDO_WITHIN_DISTANCE(r.geom, input.geom, ?) = 'TRUE')"
+            + " SELECT max(input.area_ha) AS area_ha, count(near.distance_m) AS near_routes, COALESCE(sum(near.crossing), 0) AS crossing_routes,"
+            + " COALESCE(sum(near.inside_m), 0) AS inside_m, min(near.distance_m) AS min_distance_m"
+            + " FROM input LEFT JOIN near ON 1 = 1";
+
+    /** The area and the pieces of the routes inside it, one geometry per row, the area first. */
+    static final String ORACLE_PIECES_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE
+            + " SELECT input.geom, 0 AS n FROM input UNION ALL SELECT " + INSIDE + ", 1 AS n FROM input CROSS JOIN " + oracle(Q_CENSUS_ROUTE)
+            + " r WHERE r.valid_to IS NULL AND SDO_ANYINTERACT(r.geom, input.geom) = 'TRUE' ORDER BY n";
+
+    /** {@link #AVAILABLE_SQL} on Oracle: 1 or 0. */
+    static final String ORACLE_AVAILABLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE
+            + " SELECT count(*) FROM dual WHERE EXISTS (SELECT 1 FROM input CROSS JOIN " + oracle(Q_MUNICIPALITY) + " m"
+            + " JOIN " + oracle(Q_CENSUS_ROUTE) + " r ON r.valid_to IS NULL AND r.cd_mun = m.cd_mun"
+            + " WHERE m.valid_to IS NULL AND m.edition = (SELECT max(edition) FROM " + oracle(Q_MUNICIPALITY) + " WHERE valid_to IS NULL)"
+            + " AND SDO_ANYINTERACT(m.geom, input.geom) = 'TRUE')";
+
+    /** {@link #CNEFE_SQL} on Oracle. Parameters: area, {@link OracleGeometry#within}, limit. */
+    static final String ORACLE_CNEFE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE
+            + " SELECT s.*, count(*) OVER () AS near_total, sum(s.inside) OVER () AS inside_total FROM ("
+            + " SELECT c.record_id, c.cd_mun, c.dsc_localidade, c.nom_tipo_seglogr, c.nom_titulo_seglogr, c.nom_seglogr,"
+            + " c.num_endereco, c.situacao, c.geom.SDO_POINT.X AS lon, c.geom.SDO_POINT.Y AS lat,"
+            + " CASE WHEN " + oracleTouches("c.geom", "input.geom") + " THEN 1 ELSE 0 END AS inside, "
+            + OracleGeometry.distance("c.geom", "input.geom") + " AS distance_m"
+            + " FROM input CROSS JOIN " + oracle(Q_CENSUS_CNEFE) + " c WHERE c.valid_to IS NULL"
+            + " AND SDO_WITHIN_DISTANCE(c.geom, input.geom, ?) = 'TRUE') s"
+            + " ORDER BY s.distance_m, s.record_id FETCH FIRST ? ROWS ONLY";
+
+    private static String oracleTouches(String a, String b) {
+        return "SDO_GEOM.RELATE(" + a + ", 'ANYINTERACT', " + b + ", " + OracleGeometry.TOLERANCE + ") = 'TRUE'";
+    }
+
+    /** Whether a route inside the area gets farther from its edge than the tolerance. */
+    private static boolean leavesEdgeStrip(JdbcTemplate jdbc, Object area, double toleranceM) {
+        List<List<double[][]>> geometries = jdbc.query(ORACLE_PIECES_SQL, (rs, i) -> OracleGeometry.paths(rs.getObject(1)), area);
+        List<double[][]> pieces = geometries.stream().skip(1).flatMap(List::stream).toList();
+        return EdgeStrip.leaves(pieces, geometries.get(0), toleranceM);
+    }
+
     private final BlockQueries queries;
 
     public BrGeoCensusEvidenceBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -163,29 +217,35 @@ public class BrGeoCensusEvidenceBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         double bufferM = inputs.get("bufferM") instanceof Number n && n.doubleValue() >= 0
                 ? Math.min(MAX_BUFFER_M, n.doubleValue()) : DEFAULT_BUFFER_M;
         double toleranceM = inputs.get("edgeToleranceM") instanceof Number n && n.doubleValue() >= 0
                 ? Math.min(bufferM, n.doubleValue()) : Math.min(bufferM, DEFAULT_EDGE_TOLERANCE_M);
 
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            Map<String, Object> routes = jdbc.queryForMap(ROUTES_SQL, geoJson, bufferM, toleranceM, bufferM);
+            Map<String, Object> routes = queries.isOracle()
+                    ? jdbc.queryForMap(ORACLE_ROUTES_SQL, area, OracleGeometry.within(bufferM))
+                    : jdbc.queryForMap(ROUTES_SQL, area, bufferM, toleranceM, bufferM);
             int near = ((Number) routes.get("near_routes")).intValue();
             int crossing = ((Number) routes.get("crossing_routes")).intValue();
             double insideM = ((Number) routes.get("inside_m")).doubleValue();
-            double coreM = ((Number) routes.get("core_m")).doubleValue();
+            boolean internal = queries.isOracle() ? crossing > 0 && leavesEdgeStrip(jdbc, area, toleranceM)
+                    : ((Number) routes.get("core_m")).doubleValue() > 0;
             Double minDistance = routes.get("min_distance_m") instanceof Number n ? BrGeoValues.round(n.doubleValue(), 1) : null;
             double areaHa = routes.get("area_ha") instanceof Number n ? n.doubleValue() : 0.0;
-            boolean available = near > 0 || Boolean.TRUE.equals(jdbc.queryForObject(AVAILABLE_SQL, Boolean.class, geoJson));
+            boolean available = near > 0 || Boolean.TRUE.equals(jdbc.queryForObject(
+                    queries.isOracle() ? ORACLE_AVAILABLE_SQL : AVAILABLE_SQL, Boolean.class, area));
 
-            List<Map<String, Object>> rows = jdbc.queryForList(CNEFE_SQL, geoJson, bufferM, toleranceM, bufferM, CNEFE_LIMIT);
+            List<Map<String, Object>> rows = queries.isOracle()
+                    ? jdbc.queryForList(ORACLE_CNEFE_SQL, area, OracleGeometry.within(bufferM), CNEFE_LIMIT)
+                    : jdbc.queryForList(CNEFE_SQL, area, bufferM, toleranceM, bufferM, CNEFE_LIMIT);
             int nearTotal = rows.isEmpty() ? 0 : ((Number) rows.get(0).get("near_total")).intValue();
             int insideTotal = rows.isEmpty() ? 0 : ((Number) rows.get(0).get("inside_total")).intValue();
             List<Map<String, Object>> cnefe = new ArrayList<>();
             for (Map<String, Object> row : rows) cnefe.add(address(row));
 
-            String status = status(available, near, crossing, coreM, minDistance, toleranceM);
+            String status = status(available, near, crossing, internal, minDistance, toleranceM);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("status", status);
             out.put("routeInside", INTERNAL.equals(status));
@@ -213,10 +273,10 @@ public class BrGeoCensusEvidenceBlock implements ReportBlock {
      * inside the area shrunk by the tolerance; one that only cuts the border strip, or passes outside within
      * the tolerance, is an edge route.
      */
-    static String status(boolean dataAvailable, int nearRoutes, int crossingRoutes, double coreM, Double minDistanceM,
+    static String status(boolean dataAvailable, int nearRoutes, int crossingRoutes, boolean internal, Double minDistanceM,
             double toleranceM) {
         if (nearRoutes == 0) return dataAvailable ? NOT_FOUND : UNAVAILABLE;
-        if (coreM > 0) return INTERNAL;
+        if (internal) return INTERNAL;
         if (crossingRoutes > 0 || (minDistanceM != null && minDistanceM <= toleranceM)) return EDGE;
         return NEAR;
     }
@@ -229,7 +289,7 @@ public class BrGeoCensusEvidenceBlock implements ReportBlock {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("distanceM", BrGeoValues.round(((Number) row.get("distance_m")).doubleValue(), 1));
-        out.put("inside", Boolean.TRUE.equals(row.get("inside")));
+        out.put("inside", Boolean.TRUE.equals(BlockQueries.flag(row.get("inside"))));
         out.put("locality", row.get("dsc_localidade"));
         out.put("address", street.length() == 0 ? null : street.toString());
         out.put("number", row.get("num_endereco"));

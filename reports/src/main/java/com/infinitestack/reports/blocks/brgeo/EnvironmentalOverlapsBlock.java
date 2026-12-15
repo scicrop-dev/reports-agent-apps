@@ -402,7 +402,7 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         return new double[] {view.minLon() - lon, view.minLat() - lat, view.maxLon() + lon, view.maxLat() + lat};
     }
 
-    private static String status(JdbcTemplate jdbc, Base base, String geoJson, Map<String, Map<String, Object>> loads, boolean hasProperty) {
+    private String status(JdbcTemplate jdbc, Base base, String geoJson, Map<String, Map<String, Object>> loads, boolean hasProperty) {
         if (base.source() == null) {
             if (hasProperty) return loadStatus(loads.get(base.code()));
             String properties = loadStatus(jdbc.queryForMap(CAR_STATES_SQL, geoJson));
@@ -411,8 +411,8 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         String loaded = loadStatus(loads.get(base.source()));
         if (loaded.equals(NOT_LOADED)) return loaded;
         boolean monitored = switch (base.code()) {
-            case "PRODES" -> MonitoringCoverage.monitored(MonitoringCoverage.check(jdbc, geoJson, Q_PRODES_INCREMENT, BrGeoProdesBlock.PRODUCTS, false));
-            case "DETER" -> MonitoringCoverage.monitored(MonitoringCoverage.check(jdbc, geoJson, Q_DETER_ALERT, BrGeoDeterAlertsBlock.PRODUCTS, false));
+            case "PRODES" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, geoJson, Q_PRODES_INCREMENT, BrGeoProdesBlock.PRODUCTS, false));
+            case "DETER" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, geoJson, Q_DETER_ALERT, BrGeoDeterAlertsBlock.PRODUCTS, false));
             default -> true;
         };
         return monitored ? loaded : NOT_MONITORED;
