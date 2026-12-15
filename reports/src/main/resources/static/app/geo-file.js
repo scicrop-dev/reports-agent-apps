@@ -6,6 +6,7 @@
     'use strict';
 
     const { el, clear } = window.ReportsDom;
+    const t = window.I18N.t;
     const MAX_FILE_BYTES = 20 * 1024 * 1024;
     const MAX_KML_BYTES = 50 * 1024 * 1024;
 
@@ -149,9 +150,9 @@
 
     /** File button for a geometry textarea; with several polygons, a list to keep all or only one. */
     function control(textarea) {
-        const note = el('div.hint', { role: 'status' }, 'KMZ, KML or GeoJSON file, or paste the GeoJSON above.');
-        const choice = el('select.hidden', { 'aria-label': 'Polygon of the file' });
-        const input = el('input', { type: 'file', accept: '.kmz,.kml,.geojson,.json', 'aria-label': 'KMZ, KML or GeoJSON file' });
+        const note = el('div.hint', { role: 'status' }, t('KMZ, KML or GeoJSON file, or paste the GeoJSON above.'));
+        const choice = el('select.isp-input.hidden', { 'aria-label': t('Polygon of the file') });
+        const input = el('input', { type: 'file', accept: '.kmz,.kml,.geojson,.json', 'aria-label': t('KMZ, KML or GeoJSON file') });
         let reading = 0;
         input.onchange = async () => {
             const turn = ++reading;
@@ -159,13 +160,13 @@
             // The previous polygon must not run under the name of the new file.
             textarea.value = '';
             choice.classList.add('hidden');
-            note.textContent = file ? 'Reading ' + file.name + '...' : 'No file chosen.';
+            note.textContent = file ? t('Reading {name}...', { name: file.name }) : t('No file chosen.');
             if (!file) return;
             let polygons;
             try {
                 polygons = await read(file);
             } catch (e) {
-                if (turn === reading) note.textContent = file.name + ': ' + (e.message || 'the file could not be read.');
+                if (turn === reading) note.textContent = file.name + ': ' + t(e.message || 'the file could not be read.');
                 return;
             }
             if (turn !== reading) return;
@@ -173,12 +174,12 @@
                 const picked = choice.value === '' ? polygons : [polygons[Number(choice.value)]];
                 textarea.value = JSON.stringify(picked.length === 1 ? picked[0].geometry
                     : { type: 'GeometryCollection', geometries: picked.map((p) => p.geometry) });
-                note.textContent = file.name + ': ' + (picked.length === 1 ? '1 polygon loaded.'
-                    : picked.length + ' polygons, used together as one area. Pick one if the file has more than the property.');
+                note.textContent = file.name + ': ' + (picked.length === 1 ? t('1 polygon loaded.')
+                    : t('{n} polygons, used together as one area. Pick one if the file has more than the property.', { n: picked.length }));
             };
             clear(choice);
-            choice.appendChild(el('option', { value: '' }, 'All ' + polygons.length + ' polygons'));
-            polygons.forEach((p, i) => choice.appendChild(el('option', { value: String(i) }, (i + 1) + '. ' + (p.name || 'unnamed'))));
+            choice.appendChild(el('option', { value: '' }, t('All {n} polygons', { n: polygons.length })));
+            polygons.forEach((p, i) => choice.appendChild(el('option', { value: String(i) }, (i + 1) + '. ' + (p.name || t('unnamed')))));
             choice.value = '';
             choice.onchange = use;
             choice.classList.toggle('hidden', polygons.length === 1);

@@ -78,7 +78,9 @@ com o catálogo e as liberações, e a tela avisa.
    duplos de teste, acrescente-os (hoje: `support/CarBlockContractStubs` e `support/GeoBlockContractStubs`,
    espelhos do BLOCKS.md) e ponha o Block real em `ReadyMadeAgainstRealBlocksTest.realBlocks()`: o teste
    exige portas idênticas e um dublê para cada Block da lista.
-6. Atualize o catálogo da §5 abaixo.
+6. Traduza nome, descrição, categoria e rótulos dos inputs (inglês e espanhol) em
+   `static/app/messages-ready-made.js`; o `TextsTest` falha enquanto faltar. O template continua em um idioma só.
+7. Atualize o catálogo da §5 abaixo.
 
 ## 4. Versionamento
 

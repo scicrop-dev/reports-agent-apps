@@ -38,7 +38,7 @@ class PanelTemplateTest {
 
     @Test
     void packageLayoutTemplatesMatchTheSource() throws IOException {
-        for (String name : List.of("isp-index.html", "isp-status.html")) {
+        for (String name : List.of("isp-index.html", "isp-status.html", "isp-support.html")) {
             String source = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/templates", name));
             String layout = java.nio.file.Files.readString(java.nio.file.Path.of("package-layout/reports/web/templates", name));
             assertEquals(source, layout, name + " differs between src/ and package-layout/; run step2");

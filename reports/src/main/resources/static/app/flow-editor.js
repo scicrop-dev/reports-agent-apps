@@ -10,6 +10,7 @@
     'use strict';
 
     const { el, clear } = window.ReportsDom;
+    const t = window.I18N.t;
     const STRUCTURED = ['object', 'array', 'geometry'];
 
     /** Stored Flow JSON -> editing model. */
@@ -89,9 +90,9 @@
      */
     function render(container, model, ctx) {
         clear(container);
-        const toggle = el('div.view-toggle', null,
-            el('button', { class: mode === 'graph' ? 'active' : '', onclick: () => { mode = 'graph'; render(container, model, ctx); } }, 'Graph'),
-            el('button', { class: mode === 'list' ? 'active' : '', onclick: () => { mode = 'list'; render(container, model, ctx); } }, 'List'));
+        const toggle = el('div.isp-seg', null,
+            el('button', { type: 'button', 'aria-pressed': String(mode === 'graph'), onclick: () => { mode = 'graph'; render(container, model, ctx); } }, t('Graph')),
+            el('button', { type: 'button', 'aria-pressed': String(mode === 'list'), onclick: () => { mode = 'list'; render(container, model, ctx); } }, t('List')));
         const host = el('div');
         container.appendChild(host);
         if (mode === 'graph' && window.ReportsFlowGraph) {
@@ -109,24 +110,24 @@
         const usable = ctx.blocks.filter((b) => b.usable);
         if (!model.length) {
             container.appendChild(el('div.placeholder', null,
-                usable.length ? 'No node yet. Add one to start the flow.'
-                    : 'No block is available to you yet. Blocks appear once their data is in the catalog and an admin releases them.'));
+                usable.length ? t('No node yet. Add one to start the flow.')
+                    : t('No block is available to you yet. Blocks appear once their data is in the catalog and an admin releases them.')));
         }
 
         model.forEach((node, index) => container.appendChild(nodeCard(node, index, model, ctx, blocksById)));
 
         if (!ctx.readOnly) {
-            const select = el('select', { disabled: !usable.length },
-                el('option', { value: '' }, 'Choose a block...'),
-                usable.map((b) => el('option', { value: b.definition.id }, b.definition.name + ' (' + b.definition.id + ')')));
-            const add = el('button.btn-secondary', {
+            const select = el('select.isp-input', { disabled: !usable.length },
+                el('option', { value: '' }, t('Choose a block...')),
+                usable.map((b) => el('option', { value: b.definition.id }, t(b.definition.name) + ' (' + b.definition.id + ')')));
+            const add = el('button.isp-btn.isp-btn-sm', {
                 disabled: !usable.length,
                 onclick: () => {
                     if (!select.value) return;
                     model.push({ id: nextNodeId(model, select.value), block: select.value, bindings: {}, position: null });
                     ctx.onChange();
                 }
-            }, 'Add node');
+            }, t('Add node'));
             container.appendChild(el('div.row.add-node', null, select, add));
         }
     }
@@ -137,8 +138,8 @@
         const disabled = ctx.readOnly;
         const card = el('div.card.node');
 
-        const idInput = el('input.node-id', {
-            value: node.id, disabled, title: 'Node id: the namespace of its outputs in the template',
+        const idInput = el('input.isp-input.node-id', {
+            value: node.id, disabled, title: t('Node id: the namespace of its outputs in the template'),
             onchange: (e) => {
                 const old = node.id;
                 node.id = e.target.value.trim();
@@ -152,17 +153,17 @@
         const head = el('div.node-head', null,
             el('span.node-index', null, String(index + 1)),
             idInput,
-            el('span.chip', { title: definition ? definition.description : 'This block is not available to you' },
-                definition ? definition.name + ' ' + definition.version : node.block + ' (unavailable)'),
-            view && !view.usable ? el('span.chip.warn', { title: 'Released and with data in the catalog are both required to run' }, 'not usable') : null,
+            el('span.isp-chip', { title: definition ? t(definition.description) : t('This block is not available to you') },
+                definition ? t(definition.name) + ' ' + definition.version : t('{block} (unavailable)', { block: node.block })),
+            view && !view.usable ? el('span.isp-chip.warn', { title: t('Released and with data in the catalog are both required to run') }, t('not usable')) : null,
             disabled ? null : el('span.node-actions', null,
-                el('button.icon', { title: 'Move up', disabled: index === 0, onclick: () => { move(model, index, -1); ctx.onChange(); } }, 'Up'),
-                el('button.icon', { title: 'Move down', disabled: index === model.length - 1, onclick: () => { move(model, index, 1); ctx.onChange(); } }, 'Down'),
-                el('button.icon.danger', { title: 'Remove node', onclick: () => { model.splice(index, 1); ctx.onChange(); } }, 'Remove')));
+                el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Move up'), disabled: index === 0, onclick: () => { move(model, index, -1); ctx.onChange(); } }, t('Up')),
+                el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Move down'), disabled: index === model.length - 1, onclick: () => { move(model, index, 1); ctx.onChange(); } }, t('Down')),
+                el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Remove node'), onclick: () => { model.splice(index, 1); ctx.onChange(); } }, t('Remove'))));
         card.appendChild(head);
 
         if (!definition) {
-            card.appendChild(el('div.muted', null, 'Block ' + node.block + ' is not released or has no data; this flow cannot run until it is.'));
+            card.appendChild(el('div.muted', null, t('Block {block} is not released or has no data; this flow cannot run until it is.', { block: node.block })));
             return card;
         }
 
@@ -170,27 +171,27 @@
 
         const ports = el('div.ports');
         definition.inputs.forEach((port) => ports.appendChild(portRow(node, port, model, ctx, blocksById)));
-        if (!definition.inputs.length) ports.appendChild(el('div.muted', null, 'This block has no inputs.'));
+        if (!definition.inputs.length) ports.appendChild(el('div.muted', null, t('This block has no inputs.')));
         card.appendChild(ports);
 
-        card.appendChild(el('div.outputs', null, el('span.muted', null, 'Outputs: '),
-            definition.outputs.map((o) => el('code.output', { title: o.description || '' }, node.id + '.' + o.name + ' : ' + o.type))));
+        card.appendChild(el('div.outputs', null, el('span.muted', null, t('Outputs') + ': '),
+            definition.outputs.map((o) => el('code.output', { title: t(o.description || '') }, node.id + '.' + o.name + ' : ' + o.type))));
         return card;
     }
 
     /** The node's "optional" flag: the report goes on without it when a required input is empty or when it fails. */
     function optionalToggle(node, ctx) {
-        return el('label.check', { title: 'The report does not depend on this node: it is skipped when a required input has no value (an optional report input left empty, or an optional node upstream that produced nothing), and if it fails the run goes on. Its outputs are then empty in the template.' },
+        return el('label.check', { title: t('The report does not depend on this node: it is skipped when a required input has no value (an optional report input left empty, or an optional node upstream that produced nothing), and if it fails the run goes on. Its outputs are then empty in the template.') },
             el('input', { type: 'checkbox', checked: !!node.optional, disabled: ctx.readOnly, onchange: (e) => { node.optional = e.target.checked; ctx.onChange(); } }),
-            ' optional: the report goes on without it');
+            ' ' + t('optional: the report goes on without it'));
     }
 
     function portRow(node, port, model, ctx, blocksById) {
         const binding = node.bindings[port.name] || { kind: 'none' };
         const disabled = ctx.readOnly;
-        const options = [el('option', { value: 'none' }, port.required ? 'Not bound (required)' : 'Not bound')];
+        const options = [el('option', { value: 'none' }, port.required ? t('Not bound (required)') : t('Not bound'))];
         ctx.inputs.filter((i) => i.type === port.type).forEach((i) => {
-            options.push(el('option', { value: 'input:' + i.name }, 'Report input: ' + i.name));
+            options.push(el('option', { value: 'input:' + i.name }, t('Report input: {name}', { name: i.name })));
         });
         model.filter((other) => other !== node).forEach((other) => {
             const def = blocksById[other.block];
@@ -198,12 +199,12 @@
                 options.push(el('option', { value: 'node:' + other.id + '.' + o.name }, other.id + '.' + o.name));
             });
         });
-        options.push(el('option', { value: 'fixed' }, 'Fixed value'));
+        options.push(el('option', { value: 'fixed' }, t('Fixed value')));
 
         const current = binding.kind === 'input' ? 'input:' + binding.input
             : binding.kind === 'node' ? 'node:' + binding.node + '.' + binding.port
             : binding.kind;
-        const select = el('select', {
+        const select = el('select.isp-input', {
             disabled,
             onchange: (e) => {
                 const v = e.target.value;
@@ -220,17 +221,17 @@
         select.value = current;
         if (select.value !== current && binding.kind !== 'none') {
             // The bound source no longer exists or changed type: show it instead of silently dropping it.
-            select.insertBefore(el('option', { value: current }, 'Missing: ' + current.replace(/^(input|node):/, '')), select.firstChild);
+            select.insertBefore(el('option', { value: current }, t('Missing: {name}', { name: current.replace(/^(input|node):/, '') })), select.firstChild);
             select.value = current;
         }
 
         const row = el('div.port', null,
-            el('label', { title: port.description || '' }, port.name, el('span.type', null, port.type), port.required ? el('span.req', null, '*') : null),
+            el('label', { title: t(port.description || '') }, port.name, el('span.type', null, t(port.type)), port.required ? el('span.req', null, '*') : null),
             select);
         if (binding.kind === 'fixed') {
             const input = STRUCTURED.includes(port.type)
-                ? el('textarea', { rows: 2, disabled, placeholder: 'JSON', value: binding.value, oninput: (e) => { binding.value = e.target.value; ctx.onDirty(); } })
-                : el('input', { disabled, value: binding.value, placeholder: port.type, oninput: (e) => { binding.value = e.target.value; ctx.onDirty(); } });
+                ? el('textarea.isp-input', { rows: 2, disabled, placeholder: 'JSON', value: binding.value, oninput: (e) => { binding.value = e.target.value; ctx.onDirty(); } })
+                : el('input.isp-input', { disabled, value: binding.value, placeholder: t(port.type), oninput: (e) => { binding.value = e.target.value; ctx.onDirty(); } });
             row.appendChild(input);
         }
         return row;

@@ -1,0 +1,363 @@
+/*
+ * IS Agent App Shell — v1.0.0
+ *
+ * The frame every Agent App shares: IS tokens, app bar, rail, page bar and the basic
+ * components. Copy the whole `isp-shell/` folder to the app's `src/main/resources/static/`
+ * and include this file before the app's own CSS. See app-shell/README.md.
+ *
+ * Everything declared here starts with `isp-` (classes) or `--is-` / `--app` (variables),
+ * so it does not clash with the CSS the app already has.
+ *
+ * Colors: the same as the IS front (tokens.css), dark by default and light under
+ * `:root[data-theme="light"]`. The only color of each app is `--app` (and `--app-ink`, the text on it).
+ */
+
+/* ── Fonts (bundled, SIL OFL 1.1: see fonts/LICENSE-*.txt) ──────────────────────────────────── */
+@font-face {
+    font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap;
+    src: url('fonts/inter.woff2') format('woff2-variations'), url('fonts/inter.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap;
+    src: url('fonts/plus-jakarta-sans.woff2') format('woff2-variations'), url('fonts/plus-jakarta-sans.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 800; font-display: swap;
+    src: url('fonts/jetbrains-mono.woff2') format('woff2-variations'), url('fonts/jetbrains-mono.woff2') format('woff2');
+}
+
+/* ── Tokens ──────────────────────────────────────────────────────────────────────────────── */
+:root {
+    color-scheme: dark;
+    --is-bg: #0d141d;        /* page */
+    --is-s0: #080f17;        /* app bar, rail, bottom strip */
+    --is-s1: #151c25;        /* panels, cards */
+    --is-s2: #192029;        /* inputs, metrics, item hover */
+    --is-s3: #232a34;        /* chips, active item, button hover */
+    --is-line: rgb(255 255 255 / 0.08);   /* dividers */
+    --is-line2: rgb(255 255 255 / 0.16);  /* control outline */
+    --is-text: #dce3f0;
+    --is-text2: #c0c7d5;
+    --is-muted: #98a1b0;     /* labels: 4.5:1 on --is-s2 */
+    --is-blue: #0091ff;      /* focus and links: the IS blue */
+    --is-blue-soft: #a3c9ff;
+    --is-ok: #10b981;
+    --is-warn: #f59e0b;
+    --is-err: #ef4444;
+    --is-ai: #8b5cf6;
+    --is-overlay: 0 16px 36px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.12);
+    --is-focus: 0 0 0 2px rgb(0 145 255 / 0.35);
+
+    /* The app color. Redefine it in the app's CSS (or on <html style="--app: …">). */
+    --app: #0091ff;
+    --app-ink: #ffffff;                   /* text on --app */
+    --app-soft: rgb(0 145 255 / 0.14);    /* active item background */
+
+    --is-r-sm: 6px;          /* chips, badges */
+    --is-r: 8px;             /* controls */
+    --is-r-lg: 12px;         /* cards, tables, modals */
+    --is-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --is-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --is-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    --isp-appbar-h: 56px;
+    --isp-rail-w: 80px;
+    --isp-pagebar-h: 48px;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --is-bg: #f7f9fc;
+    --is-s0: #ffffff;
+    --is-s1: #ffffff;
+    --is-s2: #f1f4f9;
+    --is-s3: #e4e9f0;
+    --is-line: rgb(15 23 42 / 0.1);
+    --is-line2: rgb(15 23 42 / 0.2);
+    --is-text: #111827;
+    --is-text2: #374151;
+    --is-muted: #5b6472;
+    --is-blue: #0072d1;
+    --is-blue-soft: #0060ab;
+    --is-overlay: 0 16px 36px -8px rgb(15 23 42 / 0.18), 0 0 0 1px rgb(15 23 42 / 0.1);
+    --is-focus: 0 0 0 2px rgb(0 114 209 / 0.3);
+}
+
+/* ── Page ────────────────────────────────────────────────────────────────────────────────── */
+/* The body is locked to the viewport: app bar on top, [rail | screen] below. Only panels scroll. */
+body.isp-body {
+    margin: 0; height: 100vh; overflow: hidden;
+    display: grid; grid-template-rows: var(--isp-appbar-h) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+    background: var(--is-bg); color: var(--is-text);
+    font-family: var(--is-sans); font-size: 13px; line-height: 1.5;
+}
+.isp-body *, .isp-body *::before, .isp-body *::after { box-sizing: border-box; }
+.isp-frame { display: grid; grid-template-columns: var(--isp-rail-w) minmax(0, 1fr); min-height: 0; min-width: 0; }
+.isp-screen { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.isp-screen[hidden] { display: none; }
+.isp-scroll { overflow-y: auto; min-height: 0; }
+
+/* ── App bar ─────────────────────────────────────────────────────────────────────────────── */
+.isp-appbar {
+    position: relative; z-index: 30; display: flex; align-items: center; gap: 10px;
+    height: var(--isp-appbar-h); padding: 0 12px 0 8px; min-width: 0;
+    background: var(--is-s0); border-bottom: 1px solid var(--is-line);
+}
+.isp-appbar .isp-spacer { flex: 1; }
+.isp-divider { width: 1px; height: 24px; background: var(--is-line2); flex: none; }
+
+.isp-back {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 8px;
+    border-radius: var(--is-r); color: var(--is-muted); font-size: 12px; font-weight: 500;
+    text-decoration: none; white-space: nowrap; flex: none;
+}
+.isp-back:hover { background: var(--is-s2); color: var(--is-text); }
+.isp-back svg { width: 16px; height: 16px; }
+.isp-back img { height: 18px; width: auto; flex: none; }   /* the IS logo (is-logo.svg) */
+.isp-back .isp-back-label { color: var(--is-text); font-weight: 600; }
+
+.isp-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.isp-logo {
+    width: 32px; height: 32px; border-radius: var(--is-r); flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--app); color: var(--app-ink);
+}
+.isp-logo svg { width: 18px; height: 18px; }
+.isp-logo img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+/* The app's icon.png drawn as a mask: the shape of the PNG (its alpha) in the ink color over --app,
+   so it follows the app color and the theme. Set --app-icon: url(<assets>/app/icon.png) on it. */
+.isp-logo .isp-logo-icon {
+    width: 20px; height: 20px; background: currentColor;
+    -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat;
+}
+.isp-brand-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.isp-app-name { font-family: var(--is-display); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; margin: 0; }
+.isp-app-ver { font-size: 11px; color: var(--is-muted); white-space: nowrap; }
+
+.isp-context {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-left: 4px;
+    border-radius: var(--is-r); color: var(--is-text2); font-size: 12px; white-space: nowrap;
+    max-width: 280px; overflow: hidden; text-overflow: ellipsis;
+}
+.isp-context svg { width: 15px; height: 15px; color: var(--is-muted); flex: none; }
+
+.isp-search {
+    display: flex; align-items: center; gap: 8px; width: 300px; max-width: 28vw; height: 34px; padding: 0 8px 0 10px;
+    border-radius: var(--is-r); border: 1px solid var(--is-line2); background: var(--is-s1);
+    color: var(--is-muted); font: inherit; font-size: 13px; cursor: text;
+}
+.isp-search:hover { border-color: var(--is-muted); }
+.isp-search svg { width: 16px; height: 16px; flex: none; }
+.isp-search span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isp-kbd { font-family: var(--is-mono); font-size: 10px; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--is-line2); color: var(--is-muted); }
+
+.isp-status {
+    display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; flex: none;
+    border-radius: 999px; background: var(--is-s1); border: 0; color: var(--is-text); font: inherit; font-size: 12px;
+    white-space: nowrap; cursor: pointer; text-decoration: none; max-width: 340px; overflow: hidden;
+}
+.isp-status:hover { background: var(--is-s2); }
+.isp-status .isp-status-detail { color: var(--is-muted); overflow: hidden; text-overflow: ellipsis; }
+
+.isp-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+
+
+/* ── Icon button (app bar, map, tables) ──────────────────────────────────────────────────── */
+.isp-ib {
+    position: relative; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--is-r);
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    background: transparent; color: var(--is-muted); cursor: pointer; text-decoration: none;
+}
+.isp-ib:hover, .isp-ib[aria-expanded="true"] { background: var(--is-s2); color: var(--is-text); }
+.isp-ib[aria-current="page"] { background: var(--app-soft); color: var(--app); }
+.isp-ib svg { width: 18px; height: 18px; }
+.isp-ib .isp-badge-dot {
+    position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--is-warn); box-shadow: 0 0 0 2px var(--is-s0);
+}
+.isp-ib .isp-badge-dot[hidden] { display: none; }
+
+/* Inline SVG icons: 1.8px stroke in the text color. */
+.isp-body svg.isp-i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Theme: moon in dark mode, sun in light mode. */
+.isp-theme .isp-sun { display: none; }
+:root[data-theme="light"] .isp-theme .isp-sun { display: block; }
+:root[data-theme="light"] .isp-theme .isp-moon { display: none; }
+
+/* ── Popover / menu (support, notices, language, account) ────────────────────────────────────── */
+.isp-pop {
+    position: absolute; z-index: 60; min-width: 240px; padding: 6px;
+    background: var(--is-s2); border: 1px solid var(--is-line2); border-radius: var(--is-r-lg); box-shadow: var(--is-overlay);
+    color: var(--is-text);
+}
+.isp-pop[hidden] { display: none; }
+.isp-pop-head { padding: 8px 10px 10px; }
+.isp-pop-head b { display: block; font-size: 13px; }
+.isp-pop-head span { display: block; font-size: 12px; color: var(--is-muted); margin-top: 2px; }
+.isp-pop-foot { padding: 8px 10px 4px; margin-top: 4px; border-top: 1px solid var(--is-line); font-size: 11px; color: var(--is-muted); }
+.isp-menu-item {
+    display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--is-r);
+    background: transparent; color: var(--is-text); font: inherit; font-size: 13px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.isp-menu-item:hover { background: var(--is-s3); color: var(--is-text); }
+.isp-menu-item svg { width: 18px; height: 18px; color: var(--is-muted); flex: none; margin-top: 1px; }
+.isp-menu-item small { display: block; font-size: 12px; color: var(--is-muted); }
+.isp-menu-item[aria-checked="true"]::after { content: '✓'; margin-left: auto; color: var(--app); }
+
+/* ── Rail ────────────────────────────────────────────────────────────────────────────────── */
+.isp-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0;
+    background: var(--is-s0); border-right: 1px solid var(--is-line); overflow-y: auto; min-height: 0;
+}
+.isp-rail .isp-spacer { flex: 1; }
+.isp-rail-item {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 8px 2px 7px;
+    border: 0; border-radius: 10px; background: transparent; color: var(--is-muted);
+    font: 500 11px/1.2 var(--is-sans); text-align: center; text-decoration: none; cursor: pointer;
+}
+.isp-rail-item:hover { background: var(--is-s2); color: var(--is-text); }
+.isp-rail-item svg { width: 20px; height: 20px; }
+.isp-rail-item[aria-current="page"] { background: var(--app-soft); color: var(--app); }
+.isp-rail-item[aria-current="page"] span { color: var(--is-text); }
+.isp-rail-item .isp-count {
+    position: absolute; top: 4px; right: 10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    background: var(--is-warn); color: #1f1300; font: 700 10px/16px var(--is-sans);
+}
+.isp-rail-item .isp-count[hidden] { display: none; }
+
+/* ── Page bar ───────────────────────────────────────────────────────────────────────────── */
+.isp-pagebar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: var(--isp-pagebar-h); padding: 6px 16px;
+    border-bottom: 1px solid var(--is-line); background: var(--is-bg);
+}
+.isp-pagebar .isp-spacer { flex: 1; }
+.isp-page-title { font-family: var(--is-display); font-size: 16px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.isp-crumbs { display: flex; align-items: center; gap: 6px; color: var(--is-muted); font-size: 13px; min-width: 0; }
+.isp-crumbs a { color: var(--is-muted); text-decoration: none; cursor: pointer; }
+.isp-crumbs a:hover { color: var(--is-text); }
+.isp-crumbs [aria-current] { color: var(--is-text); font-weight: 600; }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────────────────────── */
+.isp-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 14px;
+    border-radius: var(--is-r); border: 1px solid var(--is-line2); background: var(--is-s2); color: var(--is-text);
+    font: 500 13px/1 var(--is-sans); white-space: nowrap; text-decoration: none; cursor: pointer;
+}
+.isp-btn:hover { background: var(--is-s3); color: var(--is-text); }
+.isp-btn:disabled, .isp-btn[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.isp-btn svg { width: 16px; height: 16px; flex: none; }
+.isp-btn-primary { background: var(--app); border-color: transparent; color: var(--app-ink); font-weight: 600; }
+.isp-btn-primary:hover { background: var(--app); color: var(--app-ink); filter: brightness(1.08); }
+.isp-btn-ghost { background: transparent; border-color: transparent; color: var(--is-text2); }
+.isp-btn-ghost:hover { background: var(--is-s2); }
+.isp-btn-danger { background: transparent; border-color: rgb(239 68 68 / 0.45); color: #fca5a5; }
+:root[data-theme="light"] .isp-btn-danger { color: #b91c1c; }
+.isp-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Visible focus, the same as the IS, on every kit control. */
+.isp-body :is(.isp-btn, .isp-ib, .isp-back, .isp-rail-item, .isp-menu-item, .isp-status, .isp-search, .isp-seg button, .isp-tabs button):focus-visible {
+    outline: none; box-shadow: var(--is-focus);
+}
+
+/* ── Selection controls ─────────────────────────────────────────────────────────────────── */
+.isp-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--is-r); background: var(--is-s0); border: 1px solid var(--is-line); }
+.isp-seg button {
+    border: 0; border-radius: var(--is-r-sm); padding: 5px 10px; background: transparent; color: var(--is-muted);
+    font: 500 12px/1.2 var(--is-sans); cursor: pointer;
+}
+.isp-seg button:hover { color: var(--is-text); }
+.isp-seg button[aria-pressed="true"], .isp-seg button.on { background: var(--is-s3); color: var(--is-text); box-shadow: inset 0 0 0 1px var(--is-line2); }
+
+.isp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--is-line); }
+.isp-tabs button {
+    border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 12px; background: transparent;
+    color: var(--is-muted); font: 500 13px/1.2 var(--is-sans); cursor: pointer;
+}
+.isp-tabs button:hover { color: var(--is-text); }
+.isp-tabs button[aria-selected="true"] { color: var(--is-text); border-bottom-color: var(--app); }
+
+/* ── Fields ──────────────────────────────────────────────────────────────────────────────── */
+.isp-label { display: block; font-size: 12px; color: var(--is-muted); margin-bottom: 6px; }
+.isp-input {
+    width: 100%; height: 34px; padding: 0 10px; border-radius: var(--is-r); border: 1px solid var(--is-line2);
+    background: var(--is-s2); color: var(--is-text); font: 400 13px/1.2 var(--is-sans);
+}
+textarea.isp-input { height: auto; padding: 8px 10px; line-height: 1.5; }
+.isp-input:focus { outline: none; border-color: var(--is-blue); box-shadow: var(--is-focus); }
+.isp-mono, .isp-input.isp-mono { font-family: var(--is-mono); font-size: 12px; }
+
+/* ── Text ────────────────────────────────────────────────────────────────────────────────── */
+.isp-eyebrow { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--is-muted); }
+.isp-muted { color: var(--is-muted); }
+.isp-num { font-family: var(--is-mono); font-variant-numeric: tabular-nums; }
+
+/* ── Status, chips ───────────────────────────────────────────────────────────────────────── */
+.isp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--is-muted); flex: none; }
+.isp-dot.ok   { background: var(--is-ok);   box-shadow: 0 0 0 3px rgb(16 185 129 / 0.2); }
+.isp-dot.warn { background: var(--is-warn); box-shadow: 0 0 0 3px rgb(245 158 11 / 0.2); }
+.isp-dot.err  { background: var(--is-err);  box-shadow: 0 0 0 3px rgb(239 68 68 / 0.2); }
+.isp-dot.busy { background: var(--is-blue); animation: isp-pulse 1.2s ease-in-out infinite; }
+@keyframes isp-pulse { 50% { opacity: .35; } }
+
+.isp-chip {
+    display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px;
+    background: var(--is-s3); color: var(--is-text2); font: 500 11px/1 var(--is-sans); white-space: nowrap;
+}
+.isp-chip.ok   { background: rgb(16 185 129 / 0.14); color: #6ee7b7; }
+.isp-chip.warn { background: rgb(245 158 11 / 0.14); color: #fcd34d; }
+.isp-chip.err  { background: rgb(239 68 68 / 0.14);  color: #fca5a5; }
+.isp-chip.info { background: rgb(0 145 255 / 0.14);  color: var(--is-blue-soft); }
+:root[data-theme="light"] .isp-chip.ok   { color: #047857; }
+:root[data-theme="light"] .isp-chip.warn { color: #92400e; }
+:root[data-theme="light"] .isp-chip.err  { color: #b91c1c; }
+
+/* ── Cards and metrics ───────────────────────────────────────────────────────────────────── */
+.isp-card { background: var(--is-s1); border: 1px solid var(--is-line); border-radius: var(--is-r-lg); }
+.isp-metric { background: var(--is-s2); border-radius: var(--is-r); padding: 10px 12px; }
+.isp-metric .isp-metric-k { font-size: 11px; color: var(--is-muted); }
+.isp-metric .isp-metric-v { font-family: var(--is-mono); font-size: 18px; font-weight: 600; color: var(--is-text); }
+
+/* ── Table (behavior: design.md, "Tabelas: ordenação e paginação") ─────────────────────── */
+.isp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.isp-table th {
+    padding: 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--is-line);
+    font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--is-muted);
+}
+.isp-table th > button {
+    display: inline-flex; align-items: center; gap: 4px; padding: 10px 12px; border: 0; background: transparent;
+    color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.isp-table th > button:hover, .isp-table th[aria-sort="ascending"] > button, .isp-table th[aria-sort="descending"] > button { color: var(--is-text); }
+.isp-table th[aria-sort="ascending"] .isp-arrow, .isp-table th[aria-sort="descending"] .isp-arrow { color: var(--app); }
+.isp-table td { padding: 10px 12px; border-bottom: 1px solid var(--is-line); color: var(--is-text2); }
+.isp-table tbody tr:hover td { background: rgb(255 255 255 / 0.02); }
+.isp-table tbody tr[aria-selected="true"] td { background: var(--app-soft); }
+.isp-pager { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px; font-size: 12px; color: var(--is-muted); }
+.isp-pager button { min-width: 28px; height: 28px; border: 0; border-radius: var(--is-r-sm); background: transparent; color: var(--is-muted); font: inherit; cursor: pointer; }
+.isp-pager button:hover:not(:disabled) { background: var(--is-s2); color: var(--is-text); }
+.isp-pager button[aria-current="page"] { background: var(--is-s3); color: var(--is-text); }
+.isp-pager button:disabled { opacity: .4; cursor: default; }
+
+/* ── Empty and loading states ───────────────────────────────────────────────────────────── */
+.isp-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--is-muted); }
+.isp-empty svg { width: 40px; height: 40px; opacity: .6; }
+.isp-empty b { color: var(--is-text); font-weight: 600; }
+.isp-spinner {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle;
+    border: 2px solid var(--is-line2); border-top-color: var(--app); animation: isp-spin .7s linear infinite;
+}
+@keyframes isp-spin { to { transform: rotate(360deg); } }
+
+/* ── Narrow screens ──────────────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    .isp-back .isp-back-label, .isp-context, .isp-status .isp-status-detail, .isp-app-ver { display: none; }
+    .isp-search { width: 40px; max-width: none; }
+    .isp-search span, .isp-search .isp-kbd { display: none; }
+}
+@media (max-width: 640px) {
+    body.isp-body { grid-template-rows: var(--isp-appbar-h) minmax(0, 1fr) auto; }
+    .isp-frame { grid-template-columns: minmax(0, 1fr); }
+    .isp-rail { order: 2; flex-direction: row; justify-content: space-around; padding: 4px; border-right: 0; border-top: 1px solid var(--is-line); }
+    .isp-rail .isp-spacer, .isp-rail .isp-rail-secondary { display: none; }
+}

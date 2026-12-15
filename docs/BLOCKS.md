@@ -14,6 +14,10 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
 - Todo SQL é qualificado (`gold.<tabela>`), com parâmetros `?`. Nada de concatenar valores.
 - Os `DataRequirement`s listam **todas** as tabelas e colunas que o SQL lê. É isso que o gate do
   catálogo verifica antes de liberar e antes de cada execução.
+- **Oracle:** um Block só aparece como utilizável no Oracle se `supportsOracle()` devolver `true`. O padrão é
+  `false`: quem tem SQL só de PostgreSQL/PostGIS é listado com o motivo e não pode ser liberado. Um Block que
+  consulta os dois bancos escolhe o SQL por `BlockQueries.isOracle()`. Hoje só `skillslab-python` (não usa SQL)
+  funciona no Oracle.
 - Os outputs são JSON simples (String, Number, Boolean, Map, List). Geometria sai como GeoJSON
   (`ST_AsGeoJSON(geom, 6)`), em SIRGAS 2000 (SRID 4674, o das bases).
 - **Áreas em hectares** com `geography` (`ST_Area(geom::geography) / 1e4`) quando calculadas; as
@@ -24,6 +28,8 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
   versão que rodou.
 - Ids em kebab-case com prefixo da fonte (`car-...`, `brgeo-...`, `sathub-...`). Nomes e descrições
   em inglês (regra de idioma do AGENTS.md); o texto do relatório fica no template.
+  **Cada texto novo** (nome, descrição, portas e `docs()`) ganha uma linha com português e espanhol em
+  `static/app/messages-blocks.js`; o `TextsTest` falha enquanto faltar.
 - **Todo Block de produto documenta-se em `docs()`** (`BlockDocs`): categoria (o grupo da paleta do
   editor), resumo, como funciona, como ligar, limitações, fonte dos dados e um exemplo de template
   (`<node>` vira o id do nó). É o que a pessoa que monta o Flow lê no inspetor e na tela de Blocks.

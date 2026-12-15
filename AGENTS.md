@@ -46,6 +46,10 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   um Postgres descartável:
   `REPORTS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/<db> REPORTS_TEST_DB_USER=... mvn test`.
   Ele apaga e recria o schema `reports_test` e a tabela `gold.reports_test_area` nesse banco.
+  Roda também no Oracle, com `REPORTS_TEST_DB_URL=jdbc:oracle:thin:@//host:1521/<service>` (apaga as
+  tabelas `REPORTS_TEST_*` e `GOLD_REPORTS_TEST_AREA` do usuário). Mexeu em SQL do app: rode nos dois bancos.
+- **Banco de destino:** Postgres ou Oracle (`IS_DESTINATION_DB`; ARCHITECTURE §47.2.1). Todo SQL de `repository/` passa
+  pelo `AppSchema`. Um Block só roda no Oracle quando `supportsOracle()` é `true` (BLOCKS.md §1).
 - **UI local:** `mvn spring-boot:test-run` sobe o app com os Blocks de teste (`LocalDevApplication`,
   só em `src/test`). Passe o banco por `IS_DATASOURCE_URL`/`IS_DATASOURCE_USERNAME`/`IS_DATASOURCE_PASSWORD`
   e `REPORTS_LOCAL_ROLE=ADMIN` para ver a tela de liberação. Sem o token do host, o catálogo vem do
@@ -105,6 +109,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   para outro banco (ex.: dev, só leitura), enquanto as tabelas do app ficam no Postgres local de
   `IS_DATASOURCE_*`. Passe a senha por `SPRING_APPLICATION_JSON`, não pela linha de comando.
 - A UI segue a regra de idioma (seção "Idioma", abaixo): textos de interface em inglês no código-fonte.
+  Esse inglês é a chave da tradução: todo texto novo (tela, Block, mensagem de erro, relatório pronto) ganha a
+  linha com português e espanhol em `static/app/messages*.js` (ARCHITECTURE §47.7.1). O `TextsTest` aponta o que faltar.
+- O kit `static/isp-shell/` é cópia do contrato dos Agent Apps: não edite; estilos do app vão em `static/app/reports.css`.
 - **Relatório pronto novo:** `reports/src/main/resources/ready-made/<id>.json` (+ `<id>.html`/`<id>.css`),
   formato e regras em [docs/READY-MADE-REPORTS.md](docs/READY-MADE-REPORTS.md). `mvn -q test` valida
   todos contra os contratos dos Blocks e gera HTML/PDF em `reports/target/ready-made/` para conferir.
@@ -116,7 +123,7 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
 - **Arquivo num input `geometry`:** todo input desse tipo ganha, no formulário de execução, um botão de arquivo
   KMZ, KML ou GeoJSON (`static/app/geo-file.js`, sem biblioteca). O arquivo é lido no navegador e vira GeoJSON no
   campo; o servidor só recebe o GeoJSON.
-- Template novo além de `isp-index`/`isp-status` não existe: a UI é uma página só, com JS em
+- Além de `isp-index` e `isp-status` só existe o `isp-support` (página de chamado): a UI é uma página só, com JS em
   `static/app/*.js` e CodeMirror 5.65.16 vendorado em `static/vendor/codemirror/`. O editor visual de Flow
   é `static/app/flow-graph.js` (DOM + SVG, sem biblioteca; ARCHITECTURE §47.7). As alturas das linhas
   dos nós são constantes no JS e no CSS `.fg-*`: mude as duas juntas.
@@ -181,6 +188,9 @@ Fora do código-fonte, issues, PRs, documentação `.md` do repositório e conve
 
 ## UI
 
+O `reports` usa o kit `isp-shell` (ARCHITECTURE §47.7.1), que prevalece sobre o design.md deste repo. O texto abaixo
+descreve o padrão antigo.
+
 Siga [design.md](design.md), com Thymeleaf: tema escuro com os tokens de `:root`, system font, header +
 sidebar 320px + conteúdo, `body` travado em `100vh` com scroll só nos painéis, botão primário verde
 (`--accent`), spinner CSS e bolinha de status para estados longos, texto em pt-BR. Para começar uma
@@ -189,7 +199,7 @@ tela nova, parta do próprio `reports/` ou, em `infinitestack-agent-apps`, de `r
 
 **Link de volta ao IS:** o README exige um link no `<header>` de `isp-index.html` para
 `/agents/apps` com `target="_parent"` (ou `window.parent.location`). Essa regra é mais nova que a §1
-do design.md ("sem links voltar") e prevalece sobre ela. O `reports` cumpre a regra (`.btn-back` no header).
+do design.md ("sem links voltar") e prevalece sobre ela. O `reports` cumpre a regra (`data-isp-back`, do kit).
 
 ## Versionamento e release
 

@@ -18,6 +18,11 @@
         }
     }
 
+    /** The message of the server stays in English here: whoever shows it translates it (ReportsTexts.server). */
+    function failure(response, data) {
+        return new ApiError(response.status, data && data.error ? data.error : 'HTTP ' + response.status, data && data.details);
+    }
+
     async function call(method, path, body) {
         const options = { method, headers: {} };
         if (body !== undefined) {
@@ -29,8 +34,7 @@
         const type = response.headers.get('Content-Type') || '';
         const data = type.includes('application/json') ? await response.json() : await response.text();
         if (!response.ok) {
-            const message = data && data.error ? data.error : ('HTTP ' + response.status);
-            throw new ApiError(response.status, message, data && data.details);
+            throw failure(response, data);
         }
         return data;
     }
@@ -46,7 +50,7 @@
         if (!response.ok) {
             let data = null;
             try { data = await response.json(); } catch (e) { /* not JSON */ }
-            throw new ApiError(response.status, data && data.error ? data.error : ('HTTP ' + response.status), data && data.details);
+            throw failure(response, data);
         }
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement('a');
@@ -91,7 +95,7 @@
     function formatDate(value) {
         if (!value) return '-';
         const d = new Date(value);
-        return isNaN(d) ? String(value) : d.toLocaleString();
+        return isNaN(d) ? String(value) : d.toLocaleString(window.I18N.tag);
     }
 
     window.ReportsApi = {

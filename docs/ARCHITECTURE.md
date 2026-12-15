@@ -1283,7 +1283,7 @@ propósito, do desenho conceitual acima. A ordem das fases está em [ROADMAP.md]
 | `engine` | `DataType` (tipos do §12, com coerção de valores vindos de formulário/JSON) |
 | `engine.block` | `ReportBlock` (+ `docs()`), `BlockDefinition`, `BlockPort`, `DataRequirement`, `BlockDocs` (documentação para o editor, fora do contrato), `BlockRegistry` (beans Spring), `BlockQueries` |
 | `engine.flow` | `FlowDefinition`/`FlowNode` (com `position` opcional, só layout, e `optional`, §47.5.1)/`FlowConnection` (JSON gravado), `FlowValidator` (ids, tipos, inputs obrigatórios, ciclos, limite de nós; ordem topológica que, entre nós prontos, pega o declarado primeiro), `FlowExecutor` (timeout por Block e por execução, nós opcionais), `ExecutionContext` |
-| `catalog` | Leitura do catálogo (`HostCatalogClient` / `InformationSchemaCatalogClient`), `CatalogService` (cache curto), `BlockAvailabilityService` (AVAILABLE / STALE / MISSING_DATA), `BlockRelease` |
+| `catalog` | Leitura do catálogo (`HostCatalogClient` / `InformationSchemaCatalogClient`), `CatalogService` (cache curto), `BlockAvailabilityService` (AVAILABLE / STALE / MISSING_DATA; `CatalogService` e `BlockService` dão UNSUPPORTED no Oracle, §47.2.1), `BlockRelease` |
 | `template` | `TemplateRenderer` (Mustache estrito via JMustache), `TemplateScope` (variáveis conhecidas antes de rodar), `HtmlSanitizer` (jsoup, allowlist) |
 | `output` | `PdfRenderer` + `OpenHtmlToPdfRenderer` |
 | `blocks.car` | Blocks do CAR (contratos em [BLOCKS.md](BLOCKS.md)): `CarPropertyBlock`, `CarPropertyGeometryBlock`, `CarEnvironmentalLayersBlock`, `CarOverlapsBlock`, `CarHistoryBlock`, `CarPropertyMapBlock` + `PropertyMapRenderer` (Java2D); `ReportAreaBlock` (`report-area`: CAR, polígono ou dado GIS, §47.5.1); `CarTables`, `CarValues` |
@@ -1293,10 +1293,10 @@ propósito, do desenho conceitual acima. A ordem das fases está em [ROADMAP.md]
 | `blocks.sathub.imagery` | Leitura de Sentinel-2 sem dependência nova: `SceneSearch`/`EarthSearchClient` (STAC), `SceneSelector`, `CogReader`/`HttpCogReader` + `RangeFetcher`/`HttpRangeFetcher` (COG por HTTP Range), `Utm`, `RasterGrid`/`Raster`, `PolygonMask`, `IndexFormula`, `IndexStats`, `Palette`, `ImageryRenderer` (PNGs) |
 | `blocks.skillslab` | `SkillsLabPythonBlock` (`skillslab-python`, [BLOCKS.md](BLOCKS.md) §5): roda um script do Skills Lab por um workflow do projeto; `WorkflowRuns` + `HostWorkflowClient` (porta interna `/api/extensions/internal/workflows` do back, infinitestack-back#1280) |
 | `blocks.isgeosam` | `IsGeoSamFieldCandidatesBlock` (`isgeosam-field-candidates`, [BLOCKS.md](BLOCKS.md) §5): candidatos a talhão do is-geo-sam (SAM no Skills Lab); `SceneRequest` (JSON de workflow determinístico e identidade da cena), `SceneResults` + `GoldSceneResults` (leitura de `gold.is_geo_sam_*`), `CandidateMapRenderer` (candidatos sobre a imagem), `IsGeoSamSettings` (projeto tirado da liberação em `reports-workflows.json`, `appId`), `IsGeoSamSchemaSetup` (pede `schemaOnly` ao subir enquanto as tabelas faltam no catálogo); grava o pedido no staging do lake ([INTEGRATIONS.md](INTEGRATIONS.md) §3) |
-| `config` | `PluginDataSourceConfig` (pools), `PluginWebConfig`, `ReportsLimits`, `SentinelConfig` (beans `SceneSearch`/`CogReader`; `reports.sentinel.stac-url`, env `REPORTS_SENTINEL_STAC_URL`, default `https://earth-search.aws.element84.com/v1`), `SkillsLabConfig` (bean `WorkflowRuns` com `infinitestack.host.base-url` + token interno) |
+| `config` | `DestinationDbProperties` (banco de destino: postgres ou oracle), `PluginDataSourceConfig` (pools), `PluginWebConfig`, `ReportsLimits`, `SentinelConfig` (beans `SceneSearch`/`CogReader`; `reports.sentinel.stac-url`, env `REPORTS_SENTINEL_STAC_URL`, default `https://earth-search.aws.element84.com/v1`), `SkillsLabConfig` (bean `WorkflowRuns` com `infinitestack.host.base-url` + token interno) |
 | `diff` | `LineDiff` (diff de versões) |
 | `report`, `execution` | Registros de domínio: `Report`, `ReportVersion`, `InputDefinition`, `PageSettings`, `Execution`, `ExecutionError` |
-| `repository` | JDBC puro, SQL qualificado com `apps.`; `SchemaInitializer` cria as tabelas em segundo plano |
+| `repository` | JDBC puro, SQL qualificado pelo `AppSchema` (`apps.reports_x` no Postgres, `APPS_REPORTS_X` no Oracle); `SchemaInitializer` cria as tabelas em segundo plano |
 | `service`, `controller`, `web` | Regras de uso, API REST e identidade do usuário a partir dos headers `X-IS-*` |
 | `readymade` | Relatórios prontos (§47.6): `ReadyMadeCatalog` (lê `classpath:ready-made/*.json` no boot, falha rápido), `ReadyMadeReport`, `ReadyMadeService`, `ReadyMadeView` (DTO) |
 
@@ -1306,6 +1306,24 @@ propósito, do desenho conceitual acima. A ordem das fases está em [ROADMAP.md]
 pronto), `reports_report_version` (inputs, flow, template HTML/CSS e página),
 `reports_execution` (inputs, contexto, versões dos Blocks, erro, `rerun_of`),
 `reports_execution_block` e `reports_block_release`.
+
+## 47.2.1 Banco de destino: PostgreSQL ou Oracle
+
+O host informa o banco em `IS_DESTINATION_DB` e as credenciais em `SPRING_DATASOURCE_*` (Postgres) ou
+`ORACLE_DATASOURCE_*` (Oracle). O `DestinationDbProperties` resolve os dois casos.
+
+| | PostgreSQL | Oracle |
+|---|---|---|
+| Tabelas do app | `apps.reports_*` | `APPS_REPORTS_*` no schema do usuário da conexão |
+| JSON gravado | `jsonb` | `CLOB` |
+| DDL | `SchemaInitializer` | `SchemaInitializer.ORACLE_DDL` |
+| Leitura dos Blocks | transação read-only + `statement_timeout` | transação read-only + query timeout do JDBC |
+| Catálogo local (sem token) | `information_schema` | `USER_TAB_COLUMNS`; `GOLD_X` vira `gold.x` |
+
+Criar, editar, publicar, executar, gerar PDF e evidências funcionam nos dois. Já um Block só roda no Oracle quando
+declara `supportsOracle()` (BLOCKS.md §1): os demais aparecem com a situação `UNSUPPORTED`, não podem ser
+liberados, e um relatório que os usa diz isso na validação. No Oracle também não há a aba GIS da Data Library
+(`GisAreas`) nem a criação das tabelas do is-geo-sam.
 
 ## 47.3 API (sob `/api/plugins/reports/api`)
 
@@ -1500,6 +1518,29 @@ Sem biblioteca: DOM + SVG, como o resto da UI (sem CDN).
 - As portas são posicionadas por conta, com alturas fixas de linha (constantes no topo de
   `flow-graph.js`, iguais ao CSS), e não por medição. Assim os fios saem certos mesmo com a aba
   escondida. Quem mudar as alturas no CSS muda as constantes junto.
+
+## 47.7.1 Tela e idiomas
+
+- A tela usa o kit dos Agent Apps em `static/isp-shell/` (cópia do contrato: **não edite**; atualize copiando a
+  versão nova). `static/app/reports.css` só tem o que o kit não tem, com os tokens `--is-*`.
+  `isp-support.html` (`GET /support`) é a página de chamado, aberta pelo botão de suporte do kit.
+- A tela fala inglês, português e espanhol. **O texto em inglês do código é a chave da tradução**
+  (`static/app/texts.js`): `I18N.t('New report')`, `data-i18n="New report"`. Cada texto tem uma linha
+  `[inglês, português, espanhol]` em um destes arquivos:
+
+| Arquivo | Textos |
+|---|---|
+| `messages.js` | a tela |
+| `messages-blocks.js` | nomes, portas e documentação dos Blocks |
+| `messages-server.js` | mensagens do servidor, com `{0}`, `{1}` no lugar dos valores |
+| `messages-ready-made.js` | relatórios prontos (aqui a chave é o português) |
+
+- A API continua respondendo em inglês. `ReportsTexts.server(texto)` reconhece a mensagem pelo modelo e a traduz
+  na tela; o que não é reconhecido aparece como veio.
+- O `TextsTest` lê a página, os scripts, os Blocks, os relatórios prontos e o código Java, e falha quando falta uma
+  tradução. Detalhes técnicos de imagem e erros de configuração ficam em inglês (lista `TECHNICAL` do teste).
+- O conteúdo de um relatório (template, nomes dados pela pessoa) não é traduzido.
+- `icon.png`, na raiz de `reports/`, é o ícone do app; o build o copia para `static/app/`.
 
 ## 47.8 Integrações com outros apps
 
