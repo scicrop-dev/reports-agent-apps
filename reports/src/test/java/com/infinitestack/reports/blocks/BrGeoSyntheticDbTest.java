@@ -25,22 +25,22 @@ import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.infinitestack.reports.support.BrGeoTestTables;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
  * The SQL of the BR Geo municipality, biome, embargo, DETER, PRODES, PAM, ZARC and CONAB Blocks against
  * synthetic tables in a disposable PostGIS or Oracle, with the same assertions
- * ({@link BrGeoTestTables}). Runs only with REPORTS_TEST_DB_URL.
+ * ({@link AgentAppTestTables}). Runs only with REPORTS_TEST_DB_URL.
  */
 class BrGeoSyntheticDbTest {
 
-    static BrGeoTestTables tables;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
 
     @BeforeAll
     static void createTables() throws Exception {
-        tables = BrGeoTestTables.create("ibge_municipality", "ibge_biome", "ibama_embargo", "ibama_embargo_decision", "inpe_deter_alert",
+        tables = AgentAppTestTables.create("br_geo_agent_app_", "ibge_municipality", "ibge_biome", "ibama_embargo", "ibama_embargo_decision", "inpe_deter_alert",
                 "inpe_prodes_increment", "ibge_pam_value", "ibge_pam_product", "zarc_risk", "conab_crop_progress");
         jdbc = tables.jdbc();
         queries = tables.queries();

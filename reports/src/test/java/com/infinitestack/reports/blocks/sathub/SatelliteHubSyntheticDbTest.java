@@ -167,7 +167,7 @@ class SatelliteHubSyntheticDbTest {
 
     static void area(int id, String parcel, int hectares, double west, double south, double east, double north) {
         String insert = "INSERT INTO " + table("satellite_hub_areas") + " (id, farm_name, block_name, parcel_name, area_ha, geom) VALUES (?, 'F', 'B', ?, ?, ";
-        if (ORACLE) jdbc.update(insert + "?)", id, parcel, hectares, OracleGeometry.param(box(west, south, east, north).get("geometry")));
+        if (ORACLE) jdbc.update(insert + "?)", id, parcel, hectares, OracleGeometry.box(west, south, east, north, OracleGeometry.WGS84));
         else jdbc.update(insert + "ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 4326)))", id, parcel, hectares, west, south, east, north);
     }
 

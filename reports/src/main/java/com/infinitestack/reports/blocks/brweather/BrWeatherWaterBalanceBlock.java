@@ -82,6 +82,11 @@ public class BrWeatherWaterBalanceBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("brweather-water-balance", "Soil water balance (CHIRPS + NASA POWER)",
                 "Daily sequential soil water balance of an area (Thornthwaite-Mather): rain from CHIRPS, ET0 from NASA POWER,"
@@ -126,8 +131,8 @@ public class BrWeatherWaterBalanceBlock implements ReportBlock {
                                 "PNG chart (900 x 300): daily rain as bars, soil water storage (green) and daily deficit (red) as lines,"
                                         + " as a data:image/png;base64 URL")),
                 List.of(
-                        requirement(POWER_CELL, "lat", "lon", "elevation_m", "geom", "valid_to"),
-                        requirement(POWER_DAILY, "lat", "lon", "day", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
+                        requirement(POWER_CELL, "lat", "lon", "tile", "elevation_m", "geom", "valid_to"),
+                        requirement(POWER_DAILY, "lat", "lon", "day", "year", "tile", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
                                 "allsky_sfc_sw_dwn", "prectotcorr", "valid_to"),
                         requirement(CHIRPS_DAY, ChirpsClips.COLUMNS)),
                 Duration.ofSeconds(90));
@@ -171,7 +176,6 @@ public class BrWeatherWaterBalanceBlock implements ReportBlock {
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) throws Exception {
         if (!(inputs.get("geometry") instanceof Map<?, ?> geometry)) throw new IllegalArgumentException("geometry is required");
         List<List<double[][]>> polygons = SatelliteHubLatestImageBlock.polygons((Map<String, Object>) geometry);
-        String geoJson = BrWeatherTables.geoJson(geometry);
         LocalDate from = BrWeatherDailyBlock.date(inputs.get("from"));
         LocalDate to = BrWeatherDailyBlock.date(inputs.get("to"));
         int days = inputs.get("days") instanceof Number n ? Math.max(1, Math.min(MAX_DAYS, n.intValue())) : DEFAULT_DAYS;
@@ -183,7 +187,7 @@ public class BrWeatherWaterBalanceBlock implements ReportBlock {
         Map<String, Object> out = new HashMap<>();
         out.put("cadMm", cad);
         out.put("kc", kc);
-        PowerArea area = queries.read(QUERY_TIMEOUT, jdbc -> PowerArea.find(jdbc, geoJson));
+        PowerArea area = queries.read(QUERY_TIMEOUT, jdbc -> PowerArea.find(queries, jdbc, geometry));
         if (area == null) return notFound(out, "the area is outside the NASA POWER cells BR Weather loaded (Brazil)");
         out.put("cells", area.cells);
         LocalDate latestWeather = queries.read(QUERY_TIMEOUT, area::latest);

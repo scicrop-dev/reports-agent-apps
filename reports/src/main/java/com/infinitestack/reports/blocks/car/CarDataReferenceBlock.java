@@ -38,10 +38,22 @@ public class CarDataReferenceBlock implements ReportBlock {
             + " ORDER BY lk.data_publicacao DESC, lk.concluida_em DESC NULLS LAST LIMIT 1) k ON true"
             + " ORDER BY c.ordem, c.codigo";
 
+    static final String ORACLE_SQL = CarTables.oracle("SELECT c.codigo AS camada, c.nome AS camada_nome, k.data_publicacao, k.concluida_em"
+            + " FROM " + Q_CAMADA + " c"
+            + " LEFT JOIN (SELECT lk.camada, lk.data_publicacao, lk.concluida_em,"
+            + " ROW_NUMBER() OVER (PARTITION BY lk.camada ORDER BY lk.data_publicacao DESC, lk.concluida_em DESC NULLS LAST) AS n"
+            + " FROM " + Q_CARGA + " lk WHERE lk.uf = ? AND lk.status = 'concluida') k ON k.camada = c.codigo AND k.n = 1"
+            + " ORDER BY c.ordem, c.codigo");
+
     private final BlockQueries queries;
 
     public CarDataReferenceBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -95,7 +107,7 @@ public class CarDataReferenceBlock implements ReportBlock {
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
         String uf = uf(inputs);
-        List<Map<String, Object>> layers = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(SQL, (rs, n) -> {
+        List<Map<String, Object>> layers = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(queries.isOracle() ? ORACLE_SQL : SQL, (rs, n) -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("layer", rs.getString("camada"));
             item.put("layerLabel", rs.getString("camada_nome"));

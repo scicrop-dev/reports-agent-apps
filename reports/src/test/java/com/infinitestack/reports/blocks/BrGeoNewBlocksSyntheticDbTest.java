@@ -24,22 +24,22 @@ import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.infinitestack.reports.support.BrGeoTestTables;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
  * The SQL of the BR Geo soil, census, PAM history and ZARC cultivar Blocks, and the name fallback of
  * brgeo-zarc-risk, against synthetic BR Geo tables in a disposable PostGIS or Oracle, with the same
- * assertions ({@link BrGeoTestTables}). Runs only with REPORTS_TEST_DB_URL.
+ * assertions ({@link AgentAppTestTables}). Runs only with REPORTS_TEST_DB_URL.
  */
 class BrGeoNewBlocksSyntheticDbTest {
 
-    static BrGeoTestTables tables;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
 
     @BeforeAll
     static void createTables() throws Exception {
-        tables = BrGeoTestTables.create("ibge_municipality", "ibge_pedology_unit", "ibge_pedology_point", "ibge_pedology_horizon",
+        tables = AgentAppTestTables.create("br_geo_agent_app_", "ibge_municipality", "ibge_pedology_unit", "ibge_pedology_point", "ibge_pedology_horizon",
                 "ibge_pedology_analysis", "census2017_route", "census2017_cnefe", "ibge_pam_value", "ibge_pam_product", "zarc_risk", "zarc_cultivar");
         jdbc = tables.jdbc();
         queries = tables.queries();

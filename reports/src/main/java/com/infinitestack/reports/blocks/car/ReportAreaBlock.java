@@ -44,9 +44,8 @@ public class ReportAreaBlock implements ReportBlock {
             + " ST_XMin(geom) AS min_lon, ST_YMin(geom) AS min_lat, ST_XMax(geom) AS max_lon, ST_YMax(geom) AS max_lat,"
             + " ST_NPoints(geom) AS vertices FROM g";
 
-    /** {@link #POLYGON_SQL} on Oracle; the bounding box and the vertices are counted on the GeoJSON. */
-    static final String ORACLE_POLYGON_SQL = "SELECT g.geom, " + OracleGeometry.hectares("g.geom") + " AS area_ha,"
-            + " SDO_UTIL.INTERIOR_POINT(g.geom, " + OracleGeometry.TOLERANCE + ") AS inner_point"
+    /** {@link #POLYGON_SQL} on Oracle; the other outputs come from the GeoJSON. */
+    static final String ORACLE_POLYGON_SQL = "SELECT g.geom, " + OracleGeometry.hectares("g.geom") + " AS area_ha"
             + " FROM (SELECT " + OracleGeometry.VALID_PARAM + " AS geom FROM dual) g";
 
     private final BlockQueries queries;
@@ -57,7 +56,7 @@ public class ReportAreaBlock implements ReportBlock {
         this.gis = gis;
     }
 
-    /** Only with a polygon: the CAR and the GIS datasets are read from PostGIS. */
+    /** A GIS dataset fails: those are read from PostGIS. */
     @Override
     public boolean supportsOracle() {
         return true;
@@ -124,7 +123,7 @@ public class ReportAreaBlock implements ReportBlock {
                 List.of(
                         "Coordinates must be longitude/latitude in degrees; SIRGAS 2000 and WGS 84 differ by less than a metre.",
                         "A CAR code on an instance without the car-agent-app data fails.",
-                        "On an instance whose destination is Oracle only a polygon works; a CAR code or a GIS dataset fails.",
+                        "On an instance whose destination is Oracle a GIS dataset fails; a CAR code and a polygon work.",
                         "A GIS dataset with more than " + GisAreas.MAX_FEATURES + " polygons needs one feature picked.",
                         "GIS data is stored in WGS 84 (EPSG:4326) and read as SIRGAS 2000, like a polygon given by the user."),
                 "SICAR (car-agent-app) for a CAR code; the polygon given by the user; the GIS tab of the Data Library (bronze.is_geo_ref*)",
@@ -148,8 +147,8 @@ public class ReportAreaBlock implements ReportBlock {
                     : "give a CAR code (codImovel), a polygon (geometry) or a GIS dataset (gisDataset)");
         }
         if (gisFeature != null && gisDataset == null) throw new IllegalArgumentException("gisFeature needs the GIS dataset (gisDataset)");
-        if (geometry == null && queries.isOracle()) {
-            throw new IllegalArgumentException("on an Oracle destination the area can only be a polygon: CAR codes and GIS datasets are not read there yet");
+        if (gisDataset != null && queries.isOracle()) {
+            throw new IllegalArgumentException("on an Oracle destination the area can only be a CAR code or a polygon: GIS datasets are not read there yet");
         }
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> area;
@@ -203,18 +202,12 @@ public class ReportAreaBlock implements ReportBlock {
     }
 
     private Map<String, Object> car(String codImovel) {
-        List<Map<String, Object>> rows;
         try {
-            rows = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(CarPropertyGeometryBlock.SQL, (rs, n) -> row(
-                    rs.getString("geojson"), rs.getBigDecimal("area_ha"), rs.getBigDecimal("lat"), rs.getBigDecimal("lon"),
-                    rs.getBigDecimal("min_lon"), rs.getBigDecimal("min_lat"), rs.getBigDecimal("max_lon"), rs.getBigDecimal("max_lat"),
-                    rs.getInt("vertices")), codImovel));
+            return CarPropertyGeometryBlock.read(queries, codImovel);
         } catch (DataAccessException e) {
             throw new IllegalStateException("cannot read the CAR data (car-agent-app) for " + codImovel + ": "
                     + e.getMostSpecificCause().getMessage(), e);
         }
-        if (rows.isEmpty()) throw CarValues.notFound(codImovel);
-        return rows.get(0);
     }
 
     private Map<String, Object> polygon(Object geometry) {
@@ -230,7 +223,7 @@ public class ReportAreaBlock implements ReportBlock {
                 if (minLon.doubleValue() < -180 || maxLon.doubleValue() > 180 || minLat.doubleValue() < -90 || maxLat.doubleValue() > 90) {
                     throw new IllegalArgumentException("the polygon coordinates must be longitude/latitude in degrees");
                 }
-                return row(rs.getString("geojson"), rs.getBigDecimal("area_ha"), rs.getBigDecimal("lat"), rs.getBigDecimal("lon"),
+                return CarPropertyGeometryBlock.area(CarPropertyGeometryBlock.parseGeoJson(rs.getString("geojson")), rs.getBigDecimal("area_ha"), rs.getBigDecimal("lat"), rs.getBigDecimal("lon"),
                         minLon, minLat, maxLon, maxLat, rs.getInt("vertices"));
             }, geoJson));
         } catch (DataAccessException e) {
@@ -243,27 +236,9 @@ public class ReportAreaBlock implements ReportBlock {
     private Map<String, Object> oraclePolygon(String text) {
         return queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(ORACLE_POLYGON_SQL, (rs, n) -> {
             Map<String, Object> geoJson = OracleGeometry.geoJson(rs.getObject("geom"));
-            double[] point = OracleGeometry.point(rs.getObject("inner_point"));
-            if (geoJson == null || point == null) throw new IllegalArgumentException("the polygon has no area (send a Polygon or MultiPolygon)");
-            List<List<BigDecimal>> positions = OracleGeometry.positions(geoJson);
-            // ST_AsGeoJSON writes it for SIRGAS 2000; kept so that the output is the same on both databases.
-            geoJson.put("crs", Map.of("type", "name", "properties", Map.of("name", "EPSG:4674")));
-            return row(json(geoJson), rs.getBigDecimal("area_ha"), BigDecimal.valueOf(point[1]), BigDecimal.valueOf(point[0]),
-                    edge(positions, 0, false), edge(positions, 1, false), edge(positions, 0, true), edge(positions, 1, true), positions.size());
+            if (geoJson == null) throw new IllegalArgumentException("the polygon has no area (send a Polygon or MultiPolygon)");
+            return CarPropertyGeometryBlock.oracleArea(geoJson, rs.getBigDecimal("area_ha"));
         }, OracleGeometry.param(readJson(text))));
-    }
-
-    private static BigDecimal edge(List<List<BigDecimal>> positions, int axis, boolean max) {
-        var values = positions.stream().map(p -> p.get(axis));
-        return (max ? values.max(BigDecimal::compareTo) : values.min(BigDecimal::compareTo)).orElseThrow();
-    }
-
-    private static String json(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("cannot write the geometry", e);
-        }
     }
 
     /** The geometry to give PostGIS: a Feature's geometry, a FeatureCollection's as a GeometryCollection. */
@@ -291,22 +266,5 @@ public class ReportAreaBlock implements ReportBlock {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("geometry is not valid GeoJSON", e);
         }
-    }
-
-    private static Map<String, Object> row(String geojson, BigDecimal areaHa, BigDecimal lat, BigDecimal lon,
-                                           BigDecimal minLon, BigDecimal minLat, BigDecimal maxLon, BigDecimal maxLat, int vertices) {
-        Map<String, Object> bbox = new LinkedHashMap<>();
-        bbox.put("minLon", CarValues.round(minLon, 6));
-        bbox.put("minLat", CarValues.round(minLat, 6));
-        bbox.put("maxLon", CarValues.round(maxLon, 6));
-        bbox.put("maxLat", CarValues.round(maxLat, 6));
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("geometry", CarPropertyGeometryBlock.parseGeoJson(geojson));
-        out.put("areaHa", CarValues.hectares(areaHa));
-        out.put("centroidLat", CarValues.round(lat, 6));
-        out.put("centroidLon", CarValues.round(lon, 6));
-        out.put("bbox", bbox);
-        out.put("vertices", vertices);
-        return out;
     }
 }

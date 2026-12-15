@@ -17,6 +17,8 @@ import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.DataRequirement;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
+import com.infinitestack.reports.engine.block.OracleMapGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -82,11 +84,36 @@ public class CarPropertyMapBlock implements ReportBlock {
              LIMIT ?
             """;
 
+    private static final String ORACLE_PROPERTY_SQL = CarTables.oracle("SELECT v.imovel_id, g.geom"
+            + " FROM " + CarTables.Q_IMOVEL + " i" + CarTables.VERSION_IN_EFFECT
+            + " JOIN " + CarTables.Q_IMOVEL_GEOMETRIA + " g ON g.id = v.geometria_id"
+            + " WHERE i.cod_imovel = ?");
+
+    private static final String ORACLE_FEATURES_SQL = CarTables.oracle("SELECT f.camada, c.nome, f.geom"
+            + " FROM " + CarTables.Q_IMOVEL + " i" + CarTables.VERSION_IN_EFFECT
+            + " JOIN " + CarTables.Q_FEICAO + " f ON f.imovel_id = i.id"
+            + " JOIN " + CarTables.Q_CAMADA + " c ON c.codigo = f.camada"
+            + " WHERE i.cod_imovel = ? AND " + CarTables.FEATURE_IN_EFFECT + " AND f.camada <> 'AREA_IMOVEL'"
+            + " ORDER BY c.ordem, f.id");
+
+    /** Not clipped, unlike {@link #NEIGHBOURS_SQL}: the drawing cuts them. Parameters: the window, the property, the centre and the limit. */
+    private static final String ORACLE_NEIGHBOURS_SQL = CarTables.oracle("SELECT g.geom"
+            + " FROM " + CarTables.Q_IMOVEL_GEOMETRIA + " g"
+            + " JOIN " + CarTables.Q_IMOVEL_VERSAO + " v ON v.imovel_id = g.imovel_id AND v.geometria_id = g.id AND v.valido_ate IS NULL"
+            + " WHERE SDO_FILTER(g.geom, ?) = 'TRUE' AND v.imovel_id <> ?"
+            + " ORDER BY " + OracleGeometry.distance("g.geom", "SDO_GEOMETRY(2001, " + OracleGeometry.SIRGAS_2000 + ", SDO_POINT_TYPE(?, ?, NULL), NULL, NULL)")
+            + " LIMIT ?");
+
     private final BlockQueries queries;
     private final PropertyMapRenderer renderer = new PropertyMapRenderer();
 
     public CarPropertyMapBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -133,7 +160,8 @@ public class CarPropertyMapBlock implements ReportBlock {
         int width = size(inputs.get("width"), DEFAULT_WIDTH);
         int height = size(inputs.get("height"), DEFAULT_HEIGHT);
 
-        Loaded loaded = queries.read(TIMEOUT, jdbc -> load(jdbc, codImovel, width, height));
+        Loaded loaded = queries.read(TIMEOUT, jdbc -> queries.isOracle() ? loadOracle(jdbc, codImovel, width, height)
+                : load(jdbc, codImovel, width, height));
         PropertyMapRenderer.Result result = renderer.render(loaded.view(), loaded.data());
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -164,8 +192,6 @@ public class CarPropertyMapBlock implements ReportBlock {
             names.putIfAbsent(layer, rs.getString("nome"));
             byLayer.computeIfAbsent(layer, k -> new ArrayList<>()).add(rs.getString("geojson"));
         }, tolerance, codImovel);
-        List<PropertyMapRenderer.Layer> layers = new ArrayList<>();
-        byLayer.forEach((layer, geometries) -> layers.add(new PropertyMapRenderer.Layer(layer, names.get(layer), geometries)));
 
         // Clip box: the visible window plus a margin, so clipped edges fall outside the image.
         double marginLon = (view.maxLon() - view.minLon()) * 0.05;
@@ -176,7 +202,38 @@ public class CarPropertyMapBlock implements ReportBlock {
                 view.minLon(), view.minLat(), view.maxLon(), view.maxLat(),
                 imovelId, view.centerLon(), view.centerLat(), MAX_NEIGHBOURS);
 
-        return new Loaded(view, new PropertyMapRenderer.MapData(property, layers, neighbours));
+        return new Loaded(view, new PropertyMapRenderer.MapData(property, layers(byLayer, names), neighbours));
+    }
+
+    /** {@link #load} on Oracle: the shapes come whole and are simplified here. */
+    private Loaded loadOracle(JdbcTemplate jdbc, String codImovel, int width, int height) {
+        record Property(long id, Map<String, Object> geoJson) {}
+        List<Property> found = jdbc.query(ORACLE_PROPERTY_SQL,
+                (rs, n) -> new Property(rs.getLong("imovel_id"), OracleGeometry.geoJson(rs.getObject("geom"))), codImovel);
+        if (found.isEmpty()) throw CarValues.notFound(codImovel);
+        double[] bounds = OracleMapGeometry.bounds(found.get(0).geoJson());
+        PropertyMapRenderer.Viewport view = PropertyMapRenderer.Viewport.fit(bounds[0], bounds[1], bounds[2], bounds[3], width, height);
+        double tolerance = view.degreesPerPixel();
+
+        Map<String, List<String>> byLayer = new LinkedHashMap<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        jdbc.query(ORACLE_FEATURES_SQL, rs -> {
+            String layer = rs.getString("camada");
+            names.putIfAbsent(layer, rs.getString("nome"));
+            byLayer.computeIfAbsent(layer, k -> new ArrayList<>()).add(OracleMapGeometry.polygons(rs.getObject("geom"), tolerance));
+        }, codImovel);
+
+        List<String> neighbours = jdbc.query(ORACLE_NEIGHBOURS_SQL, (rs, n) -> OracleMapGeometry.polygons(rs.getObject("geom"), tolerance),
+                OracleGeometry.box(view.minLon(), view.minLat(), view.maxLon(), view.maxLat(), OracleGeometry.SIRGAS_2000),
+                found.get(0).id(), view.centerLon(), view.centerLat(), MAX_NEIGHBOURS);
+        return new Loaded(view, new PropertyMapRenderer.MapData(OracleMapGeometry.polygons(found.get(0).geoJson(), tolerance),
+                layers(byLayer, names), neighbours));
+    }
+
+    private static List<PropertyMapRenderer.Layer> layers(Map<String, List<String>> byLayer, Map<String, String> names) {
+        List<PropertyMapRenderer.Layer> layers = new ArrayList<>();
+        byLayer.forEach((layer, geometries) -> layers.add(new PropertyMapRenderer.Layer(layer, names.get(layer), geometries)));
+        return layers;
     }
 
     private static double number(Map<String, Object> row, String column) {

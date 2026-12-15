@@ -58,10 +58,11 @@ public class SatelliteHubAreaRequestBlock implements ReportBlock {
     /** {@link #REGISTERED_SQL} on Oracle. No row when no such farm touches the area. */
     static final String ORACLE_REGISTERED_SQL = "SELECT " + OracleGeometry.hectares("SDO_GEOM.SDO_INTERSECTION(farms, area, " + OracleGeometry.TOLERANCE + ")")
             + " / NULLIF(" + OracleGeometry.hectares("area") + ", 0) FROM ("
-            + "SELECT SDO_AGGR_UNION(SDOAGGRTYPE(a.geom, " + OracleGeometry.TOLERANCE + ")) AS farms, " + OracleGeometry.VALID_PARAM + " AS area"
+            + "SELECT SDO_AGGR_UNION(SDOAGGRTYPE(a.geom, " + OracleGeometry.TOLERANCE + ")) AS farms"
             + " FROM GOLD_SATELLITE_HUB_AREAS a WHERE SDO_ANYINTERACT(a.geom, " + OracleGeometry.VALID_PARAM + ") = 'TRUE'"
             + " AND a.agent_uuid IS NOT NULL"
-            + " AND EXISTS (SELECT 1 FROM GOLD_SATELLITE_HUB_ANALYTICS_VALUES v WHERE v.area_id = a.id)) WHERE farms IS NOT NULL";
+            + " AND EXISTS (SELECT 1 FROM GOLD_SATELLITE_HUB_ANALYTICS_VALUES v WHERE v.area_id = a.id))"
+            + " CROSS JOIN (SELECT " + OracleGeometry.VALID_PARAM + " AS area FROM dual) WHERE farms IS NOT NULL";
 
     private final BlockQueries queries;
     private final AreaRequests requests;

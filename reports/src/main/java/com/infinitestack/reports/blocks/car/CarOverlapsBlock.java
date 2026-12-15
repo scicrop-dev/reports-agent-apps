@@ -17,6 +17,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -57,11 +58,36 @@ public class CarOverlapsBlock implements ReportBlock {
             + " LEFT JOIN " + Q_STATUS_CADASTRO + " s ON s.codigo = v2.ind_status)"
             + " SELECT me.area_ha, hits.* FROM me LEFT JOIN hits ON hits.overlap_ha >= ?"
             + " ORDER BY hits.overlap_ha DESC NULLS LAST, hits.cod_imovel";
+    /** INLINE: {@code me} is used twice, and a geometry kept in a temporary table can fail with ORA-12899. */
+    static final String ORACLE_SQL = CarTables.oracle("WITH me AS ("
+            + " SELECT /*+ INLINE */ i.id AS imovel_id, g.geom,"
+            + " COALESCE(g.area_calc_ha, (ST_Area(g.geom::geography) / 1e4)::numeric) AS area_ha"
+            + " FROM " + Q_IMOVEL + " i"
+            + VERSION_IN_EFFECT
+            + " JOIN " + Q_IMOVEL_GEOMETRIA + " g ON g.id = v.geometria_id"
+            + " WHERE i.cod_imovel = ?),"
+            + " touched AS (SELECT /*+ LEADING(me) USE_NL(g2) */ g2.id, g2.imovel_id, "
+            + OracleGeometry.hectares("SDO_GEOM.SDO_INTERSECTION(g2.geom, me.geom, " + OracleGeometry.TOLERANCE + ")") + " AS overlap_ha"
+            + " FROM me JOIN " + Q_IMOVEL_GEOMETRIA + " g2 ON SDO_ANYINTERACT(g2.geom, me.geom) = 'TRUE'"
+            + " WHERE g2.imovel_id <> me.imovel_id),"
+            + " hits AS ("
+            + " SELECT v2.cod_imovel, v2.ind_status, s.descricao AS status_label, touched.overlap_ha"
+            + " FROM touched"
+            + " JOIN " + Q_IMOVEL_VERSAO + " v2 ON v2.imovel_id = touched.imovel_id AND v2.valido_ate IS NULL"
+            + " AND v2.geometria_id = touched.id"
+            + " LEFT JOIN " + Q_STATUS_CADASTRO + " s ON s.codigo = v2.ind_status)"
+            + " SELECT me.area_ha, hits.* FROM me LEFT JOIN hits ON hits.overlap_ha >= ?"
+            + " ORDER BY hits.overlap_ha DESC NULLS LAST, hits.cod_imovel");
 
     private final BlockQueries queries;
 
     public CarOverlapsBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -112,7 +138,7 @@ public class CarOverlapsBlock implements ReportBlock {
         String codImovel = CarValues.codImovel(inputs);
         double minOverlapHa = inputs.get("minOverlapHa") instanceof Number n ? n.doubleValue() : DEFAULT_MIN_OVERLAP_HA;
         List<Map<String, Object>> rows = queries.read(QUERY_TIMEOUT,
-                jdbc -> jdbc.queryForList(SQL, codImovel, minOverlapHa));
+                jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, codImovel, minOverlapHa));
         if (rows.isEmpty()) throw CarValues.notFound(codImovel);
 
         Double propertyAreaHa = CarValues.hectares((BigDecimal) rows.get(0).get("area_ha"));

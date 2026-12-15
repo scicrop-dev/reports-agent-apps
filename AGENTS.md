@@ -97,16 +97,12 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   grava no disco do host. Só lê sob `reports.brweather.chirps-dir` (`REPORTS_CHIRPS_DIR`, padrão
   `/opt/infinitestack/var/lake/bronze/br-weather-agent-app/chirps`, o mesmo `BRWEATHER_CHIRPS_DIR`). O teste real
   (`SatelliteHubLatestImageNetworkTest`) roda com `SENTINEL_NETWORK_TEST=1` + `CAR_TEST_DB_*`.
-- **Blocks do BR Weather:** `SourceBlocksSyntheticDbTest` roda o SQL deles contra tabelas
-  sintéticas num PostGIS descartável, com as mesmas variáveis do teste de ponta a ponta
-  (`REPORTS_TEST_DB_*`; ex.: `docker run -p 55439:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4`).
-  Se as tabelas `gold.br_weather_agent_app_*` já existirem no banco, ele é pulado.
-- **SQL de Block nos dois bancos:** `SatelliteHubSyntheticDbTest`, `ReportAreaPolygonDbTest`, `BrGeoSyntheticDbTest` e
-  `BrGeoNewBlocksSyntheticDbTest` rodam no PostGIS e no Oracle com as
-  mesmas asserções e variáveis (`REPORTS_TEST_DB_*`). O Oracle precisa do Spatial: use `gvenzl/oracle-free:23` (a imagem
+- **SQL de Block nos dois bancos:** os testes `*SyntheticDbTest` (menos o do is-crop-calendar e o da aba GIS, só de Postgres) e o `ReportAreaPolygonDbTest` rodam
+  no PostGIS e no Oracle com as mesmas asserções e as variáveis do teste de ponta a ponta (`REPORTS_TEST_DB_*`; ex.:
+  `docker run -p 55439:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4`). Se uma das tabelas já existir no banco, são pulados. O Oracle precisa do Spatial: use `gvenzl/oracle-free:23` (a imagem
   `-slim` não tem). Block que passar a ler Oracle entra no mesmo esquema.
-  As tabelas do BR Geo nesses testes saem de `src/test/resources/br-geo/*.sql`, geradas das definições do `br-geo-ingest`: se uma
-  tabela mudar lá, atualize os dois arquivos.
+  As tabelas do BR Geo, do CAR e do BR Weather nesses testes saem de `src/test/resources/agent-app-tables/*.sql` (`AgentAppTestTables`),
+  geradas das definições do script de carga de cada app: se uma tabela mudar lá, atualize os dois arquivos.
 - **Testes contra o banco de dev** (somente leitura, consultas por imóvel): `CarBlocksDevDbTest`,
   `CarPropertyMapDevDbTest`, `BrGeoBlocksDevDbTest` e `SatelliteHubDevDbTest` rodam com
   `CAR_TEST_DB_URL`/`CAR_TEST_DB_USER`/`CAR_TEST_DB_PASSWORD`.

@@ -44,17 +44,24 @@ public class CarQuarantineBlock implements ReportBlock {
             + " WHERE d.cod_imovel = ?"
             + " ORDER BY k.data_publicacao DESC NULLS LAST, d.id DESC"
             + " LIMIT ?";
+    static final String ORACLE_ITEMS_SQL = CarTables.oracle(ITEMS_SQL);
 
     static final String BY_REASON_SQL = "SELECT d.motivo, COUNT(*) AS n, MAX(k.data_publicacao) AS ultima"
             + " FROM " + Q_DESCARTADO + " d"
             + " LEFT JOIN " + Q_CARGA + " k ON k.id = d.carga_id"
             + " WHERE d.cod_imovel = ?"
             + " GROUP BY d.motivo ORDER BY COUNT(*) DESC, d.motivo";
+    static final String ORACLE_BY_REASON_SQL = CarTables.oracle(BY_REASON_SQL);
 
     private final BlockQueries queries;
 
     public CarQuarantineBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -108,7 +115,7 @@ public class CarQuarantineBlock implements ReportBlock {
         String codImovel = CarValues.codImovel(inputs);
         return queries.read(CarValues.QUERY_TIMEOUT, jdbc -> {
             long[] total = {0};
-            List<Map<String, Object>> items = jdbc.query(ITEMS_SQL, (rs, n) -> {
+            List<Map<String, Object>> items = jdbc.query(queries.isOracle() ? ORACLE_ITEMS_SQL : ITEMS_SQL, (rs, n) -> {
                 total[0] = rs.getLong("total");
                 Map<String, Object> item = new LinkedHashMap<>();
                 String reason = rs.getString("motivo");
@@ -121,7 +128,7 @@ public class CarQuarantineBlock implements ReportBlock {
                 item.put("recordedAt", CarValues.isoDateTime(rs, "criado_em"));
                 return item;
             }, codImovel, LIMIT);
-            List<Map<String, Object>> byReason = new ArrayList<>(jdbc.query(BY_REASON_SQL, (rs, n) -> {
+            List<Map<String, Object>> byReason = new ArrayList<>(jdbc.query(queries.isOracle() ? ORACLE_BY_REASON_SQL : BY_REASON_SQL, (rs, n) -> {
                 Map<String, Object> item = new LinkedHashMap<>();
                 String reason = rs.getString("motivo");
                 item.put("reason", reason);

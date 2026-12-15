@@ -1,0 +1,61 @@
+-- Tables of br-weather-agent-app on PostgreSQL, generated from the definitions of its br-weather-ingest script.
+-- For tests only: without NOT NULL, checks, foreign keys and the indexes of the current rows; the control columns have defaults.
+
+CREATE TABLE gold.br_weather_agent_app_chirps_day (id BIGSERIAL,
+    day DATE,
+    year SMALLINT,
+    month SMALLINT,
+    variant TEXT,
+    source_url TEXT,
+    source_size TEXT,
+    source_date TEXT,
+    path TEXT,
+    size_bytes BIGINT,
+    sha256 TEXT,
+    width INTEGER,
+    height INTEGER,
+    west FLOAT,
+    south FLOAT,
+    east FLOAT,
+    north FLOAT,
+    crs TEXT,
+    nodata FLOAT,
+    row_hash TEXT DEFAULT 'h',
+    valid_from TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    valid_to TIMESTAMP WITH TIME ZONE,
+    load_id BIGINT DEFAULT 1,
+    closed_load_id BIGINT, PRIMARY KEY (id));
+CREATE INDEX t_br_wea_chirps_day_scope ON gold.br_weather_agent_app_chirps_day (year, month);
+
+CREATE TABLE gold.br_weather_agent_app_nasa_power_cell (id BIGSERIAL,
+    lat NUMERIC(6, 3),
+    lon NUMERIC(7, 3),
+    tile TEXT,
+    elevation_m NUMERIC(8, 2),
+    geom geometry(MULTIPOLYGON,4674),
+    row_hash TEXT DEFAULT 'h',
+    valid_from TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    valid_to TIMESTAMP WITH TIME ZONE,
+    load_id BIGINT DEFAULT 1,
+    closed_load_id BIGINT, PRIMARY KEY (id));
+CREATE INDEX t_br_wea_nasa_power_cell_geom ON gold.br_weather_agent_app_nasa_power_cell USING gist (geom);
+
+CREATE TABLE gold.br_weather_agent_app_nasa_power_daily (id BIGSERIAL,
+    lat NUMERIC(6, 3),
+    lon NUMERIC(7, 3),
+    day DATE,
+    year SMALLINT,
+    tile TEXT,
+    t2m NUMERIC(9, 3),
+    t2m_max NUMERIC(9, 3),
+    t2m_min NUMERIC(9, 3),
+    rh2m NUMERIC(9, 3),
+    ws2m NUMERIC(9, 3),
+    allsky_sfc_sw_dwn NUMERIC(9, 3),
+    prectotcorr NUMERIC(9, 3),
+    row_hash TEXT DEFAULT 'h',
+    valid_from TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    valid_to TIMESTAMP WITH TIME ZONE,
+    load_id BIGINT DEFAULT 1,
+    closed_load_id BIGINT, PRIMARY KEY (id));
+CREATE INDEX t_br_wea_nasa_power_daily_scope ON gold.br_weather_agent_app_nasa_power_daily (year, tile);

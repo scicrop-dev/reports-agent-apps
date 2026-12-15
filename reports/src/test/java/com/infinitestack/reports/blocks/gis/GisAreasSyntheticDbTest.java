@@ -38,6 +38,7 @@ class GisAreasSyntheticDbTest {
     static void createTables() {
         String url = System.getenv("REPORTS_TEST_DB_URL");
         assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
+        assumeTrue(!url.startsWith("jdbc:oracle:"), "this is read from PostgreSQL only");
         dataSource = new HikariDataSource();
         dataSource.setJdbcUrl(url);
         dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));

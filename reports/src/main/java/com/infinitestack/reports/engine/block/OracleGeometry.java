@@ -29,8 +29,13 @@ public final class OracleGeometry {
     /** Tolerance of the geodetic operations, in metres: the smallest Oracle accepts. */
     public static final String TOLERANCE = "0.05";
 
-    /** A geometry parameter made valid, as ST_MakeValid does; bind it with {@link #param}. */
-    public static final String VALID_PARAM = "SDO_UTIL.RECTIFY_GEOMETRY(?, " + TOLERANCE + ")";
+    /**
+     * The polygons of a parameter made valid and merged into one geometry; bind it with {@link #param}.
+     * They go one by one: RECTIFY_GEOMETRY on a multipolygon drops the part that two of its polygons share
+     * when their edges nearly coincide (34% of the pairs of overlapping rectangles tried).
+     */
+    public static final String VALID_PARAM = "(SELECT SDO_AGGR_UNION(SDOAGGRTYPE(SDO_UTIL.RECTIFY_GEOMETRY(VALUE(p), " + TOLERANCE + "), " + TOLERANCE + "))"
+            + " FROM TABLE(CAST(? AS MDSYS.SDO_GEOMETRY_ARRAY)) p)";
 
     /** WGS 84, the one of Satellite Hub. */
     public static final int WGS84 = 4326;
@@ -42,6 +47,17 @@ public final class OracleGeometry {
     /** Geodesic area of an SDO_GEOMETRY expression, in hectares; 0 when it is empty. */
     public static String hectares(String geometry) {
         return "COALESCE(SDO_GEOM.SDO_AREA(" + geometry + ", " + TOLERANCE + ", 'unit=SQ_M') / 10000, 0)";
+    }
+
+    /**
+     * The select of the area of the union of some geometries, in hectares. {@code rows}: the FROM, and
+     * WHERE, that gives them in the column {@code piece}. They are merged by tens, and those again: all
+     * at once, 2,000 overlapping pieces take 22 s instead of 4.
+     */
+    public static String unionHectares(String rows) {
+        String union = "SDO_AGGR_UNION(SDOAGGRTYPE(piece, " + TOLERANCE + "))";
+        String byTens = "SELECT FLOOR(n / 10) AS n, " + union + " AS piece FROM (%s) GROUP BY FLOOR(n / 10)";
+        return " SELECT " + hectares(union) + " FROM (" + String.format(byTens, String.format(byTens, "SELECT ROWNUM AS n, piece" + rows)) + ")";
     }
 
     /** Hectares of {@code area} covered by {@code polygon}. Does not cut when the polygon has all of it, the usual case of a municipality or a biome. */
@@ -66,33 +82,43 @@ public final class OracleGeometry {
     }
 
     /**
-     * The polygons of a GeoJSON geometry (the object, not its text) as a query parameter. {@code srid}
-     * must be the one of the column it is compared with.
+     * The polygons of a GeoJSON geometry (the object, not its text) as the parameter of {@link #VALID_PARAM}.
+     * {@code srid} must be the one of the column it is compared with.
      */
     public static SqlTypeValue param(Object geoJson, int srid) {
-        Shape shape = shape(geoJson);
-        return (statement, index, sqlType, typeName) ->
-                statement.setObject(index, struct(statement.getConnection(), shape, srid));
+        List<Shape> shapes = polygons(geoJson).stream().map(OracleGeometry::shape).toList();
+        return (statement, index, sqlType, typeName) -> {
+            Connection connection = statement.getConnection();
+            Struct[] geometries = new Struct[shapes.size()];
+            for (int i = 0; i < geometries.length; i++) geometries[i] = struct(connection, shapes.get(i), srid);
+            statement.setObject(index, connection.unwrap(OracleConnection.class).createOracleArray("MDSYS.SDO_GEOMETRY_ARRAY", geometries));
+        };
+    }
+
+    /** A rectangle in degrees as a query parameter that is the SDO_GEOMETRY itself. */
+    public static SqlTypeValue box(double west, double south, double east, double north, int srid) {
+        Shape shape = new Shape(new int[] {1, 1003, 1}, new double[] {west, south, east, south, east, north, west, north, west, south});
+        return (statement, index, sqlType, typeName) -> statement.setObject(index, struct(statement.getConnection(), shape, srid));
     }
 
     private static Struct struct(Connection connection, Shape shape, int srid) throws SQLException {
         OracleConnection oracle = connection.unwrap(OracleConnection.class);
         return oracle.createStruct("MDSYS.SDO_GEOMETRY", new Object[] {
-                shape.polygons() == 1 ? 2003 : 2007, srid, null,
+                2003, srid, null,
                 oracle.createOracleArray("MDSYS.SDO_ELEM_INFO_ARRAY", shape.elements()),
                 oracle.createOracleArray("MDSYS.SDO_ORDINATE_ARRAY", shape.ordinates())});
     }
 
-    /** The two arrays of an SDO_GEOMETRY: where each ring starts and what it is, and the coordinates. */
-    record Shape(int polygons, int[] elements, double[] ordinates) {}
+    /** The two arrays of the SDO_GEOMETRY of a polygon: where each ring starts and what it is, and the coordinates. */
+    record Shape(int[] elements, double[] ordinates) {}
 
-    static Shape shape(Object geoJson) {
-        List<List<?>> polygons = new ArrayList<>();
-        collectPolygons(geoJson, polygons);
-        List<Integer> elements = new ArrayList<>();
-        List<Double> ordinates = new ArrayList<>();
-        int count = 0;
-        for (List<?> polygon : polygons) {
+    /** The rings of each polygon with an outer ring, as {longitude, latitude} and in the direction Oracle wants. */
+    static List<List<List<double[]>>> polygons(Object geoJson) {
+        List<List<?>> found = new ArrayList<>();
+        collectPolygons(geoJson, found);
+        List<List<List<double[]>>> out = new ArrayList<>();
+        for (List<?> polygon : found) {
+            List<List<double[]>> rings = new ArrayList<>();
             for (int r = 0; r < polygon.size(); r++) {
                 boolean outer = r == 0;
                 List<double[]> ring = ring(polygon.get(r));
@@ -100,19 +126,27 @@ public final class OracleGeometry {
                     if (outer) break; // no outer ring, no polygon
                     continue;
                 }
-                // Oracle wants the outer ring counterclockwise and the holes clockwise.
+                // the outer ring counterclockwise and the holes clockwise
                 if (outer != signedArea(ring) > 0) Collections.reverse(ring);
-                if (outer) count++;
-                elements.addAll(List.of(ordinates.size() + 1, outer ? 1003 : 2003, 1));
-                for (double[] point : ring) {
-                    ordinates.add(point[0]);
-                    ordinates.add(point[1]);
-                }
+                rings.add(ring);
+            }
+            if (!rings.isEmpty()) out.add(rings);
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException("the geometry has no polygon");
+        return out;
+    }
+
+    static Shape shape(List<List<double[]>> rings) {
+        List<Integer> elements = new ArrayList<>();
+        List<Double> ordinates = new ArrayList<>();
+        for (int r = 0; r < rings.size(); r++) {
+            elements.addAll(List.of(ordinates.size() + 1, r == 0 ? 1003 : 2003, 1));
+            for (double[] point : rings.get(r)) {
+                ordinates.add(point[0]);
+                ordinates.add(point[1]);
             }
         }
-        if (count == 0) throw new IllegalArgumentException("the geometry has no polygon");
-        return new Shape(count, elements.stream().mapToInt(Integer::intValue).toArray(),
-                ordinates.stream().mapToDouble(Double::doubleValue).toArray());
+        return new Shape(elements.stream().mapToInt(Integer::intValue).toArray(), ordinates.stream().mapToDouble(Double::doubleValue).toArray());
     }
 
     private static void collectPolygons(Object value, List<List<?>> out) {

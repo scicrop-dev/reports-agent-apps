@@ -4,7 +4,9 @@ import java.util.Map;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.DataRequirement;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 
 /**
  * The BR Weather tables (published by {@code apps/br-weather-agent-app} in {@code gold}) read by the
@@ -28,10 +30,24 @@ public final class BrWeatherTables {
     /** The input area as a SQL CTE named {@code input} ({@code geom}, valid, SRID 4674); one parameter, the GeoJSON text. */
     static final String INPUT_CTE = "input AS (SELECT ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(?), 4674)), 3) AS geom)";
 
+    /** {@link #INPUT_CTE} on Oracle; one parameter, from {@link #area}. */
+    static final String ORACLE_INPUT_CTE = "input AS (SELECT /*+ INLINE */ " + OracleGeometry.VALID_PARAM + " AS geom FROM dual)";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public static DataRequirement requirement(String table, String... columns) {
         return DataRequirement.table(SCHEMA, table, columns);
+    }
+
+    /** The same SQL with the table names of an Oracle destination: {@code gold.x} is {@code GOLD_X}, in the user's schema. */
+    static String oracle(String sql) {
+        return sql.replace(SCHEMA + ".br_weather_agent_app_", "GOLD_BR_WEATHER_AGENT_APP_");
+    }
+
+    /** The geometry input as the parameter of the input CTE of the destination database. */
+    static Object area(BlockQueries queries, Object geometry) {
+        String geoJson = geoJson(geometry);
+        return queries.isOracle() ? OracleGeometry.param(geometry, OracleGeometry.SIRGAS_2000) : geoJson;
     }
 
     static String geoJson(Object geometry) {

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.infinitestack.reports.engine.DataType;
@@ -18,6 +19,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -68,10 +70,41 @@ public class CarInAreaBlock implements ReportBlock {
             + " ORDER BY k.overlap_ha DESC NULLS LAST, k.cod_imovel"
             + " LIMIT ?";
 
+    /** The pieces of the current properties inside the area, as the CTE {@code hits}. Parameter: the area. */
+    private static final String ORACLE_HITS = "WITH a AS (SELECT /*+ INLINE */ " + OracleGeometry.VALID_PARAM + " AS geom FROM dual),"
+            + " hits AS (SELECT /*+ NO_MERGE LEADING(a) USE_NL(g) */ g.id, g.imovel_id, SDO_GEOM.SDO_INTERSECTION(g.geom, a.geom, " + OracleGeometry.TOLERANCE + ") AS piece"
+            + " FROM a JOIN " + Q_IMOVEL_GEOMETRIA + " g ON SDO_ANYINTERACT(g.geom, a.geom) = 'TRUE'"
+            + " JOIN " + Q_IMOVEL_VERSAO + " v ON v.imovel_id = g.imovel_id AND v.geometria_id = g.id AND v.valido_ate IS NULL)";
+
+    /** {@link #SQL} without the coverage. Parameters: the area, the minimum overlap (ha) and the row limit. */
+    static final String ORACLE_SQL = CarTables.oracle(ORACLE_HITS + ","
+            + " kept AS (SELECT * FROM (SELECT /*+ NO_MERGE */ id, " + OracleGeometry.hectares("piece") + " AS overlap_ha FROM hits) WHERE overlap_ha >= ?),"
+            + " found AS (SELECT v.cod_imovel, i.uf, m.nome AS municipio, s.descricao AS status_label, t.descricao AS tipo_label,"
+            + " v.num_area, COALESCE(g.area_calc_ha, (ST_Area(g.geom::geography) / 1e4)::numeric) AS property_ha, kept.overlap_ha"
+            + " FROM kept JOIN " + Q_IMOVEL_GEOMETRIA + " g ON g.id = kept.id"
+            + " JOIN " + Q_IMOVEL_VERSAO + " v ON v.imovel_id = g.imovel_id AND v.geometria_id = g.id AND v.valido_ate IS NULL"
+            + " JOIN " + Q_IMOVEL + " i ON i.id = g.imovel_id"
+            + " LEFT JOIN " + Q_MUNICIPIO + " m ON m.cod_ibge = i.cod_municipio"
+            + " LEFT JOIN " + Q_STATUS_CADASTRO + " s ON s.codigo = v.ind_status"
+            + " LEFT JOIN " + Q_TIPO_IMOVEL + " t ON t.codigo = v.ind_tipo)"
+            + " SELECT info.area_ha, k.*, COUNT(k.cod_imovel) OVER () AS total, SUM(k.overlap_ha) OVER () AS total_overlap_ha"
+            + " FROM (SELECT " + OracleGeometry.hectares("a.geom") + " AS area_ha FROM a) info LEFT JOIN found k ON 1 = 1"
+            + " ORDER BY k.overlap_ha DESC NULLS LAST, k.cod_imovel"
+            + " LIMIT ?");
+
+    /** The area the pieces cover together. Parameters: the area and the minimum overlap (ha). */
+    static final String ORACLE_COVERED_SQL = CarTables.oracle(ORACLE_HITS
+            + OracleGeometry.unionHectares(" FROM hits WHERE " + OracleGeometry.hectares("piece") + " >= ?"));
+
     private final BlockQueries queries;
 
     public CarInAreaBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -142,7 +175,8 @@ public class CarInAreaBlock implements ReportBlock {
         double minOverlapHa = inputs.get("minOverlapHa") instanceof Number n ? Math.max(0, n.doubleValue()) : DEFAULT_MIN_OVERLAP_HA;
         List<Map<String, Object>> rows;
         try {
-            rows = queries.read(QUERY_TIMEOUT, jdbc -> jdbc.queryForList(SQL, geoJson, minOverlapHa, limit));
+            rows = queries.read(QUERY_TIMEOUT, jdbc -> queries.isOracle() ? oracleRows(jdbc, geoJson, minOverlapHa, limit)
+                    : checked(jdbc.queryForList(SQL, geoJson, minOverlapHa, limit)));
         } catch (DataAccessException e) {
             String message = e.getMostSpecificCause().getMessage();
             if (message != null && message.contains("out of range")) {
@@ -156,7 +190,17 @@ public class CarInAreaBlock implements ReportBlock {
         return result(rows, limit);
     }
 
-    static Map<String, Object> result(List<Map<String, Object>> rows, int limit) {
+    private static List<Map<String, Object>> oracleRows(JdbcTemplate jdbc, String geoJson, double minOverlapHa, int limit) {
+        Object area = OracleGeometry.param(CarPropertyGeometryBlock.parseGeoJson(geoJson), OracleGeometry.SIRGAS_2000);
+        List<Map<String, Object>> rows = jdbc.queryForList(ORACLE_SQL, area, minOverlapHa, limit);
+        Map<String, Object> first = rows.get(0);
+        // one piece covers its own area: the union, the slow part, is only for several
+        boolean several = ((Number) first.get("total")).longValue() > 1;
+        first.put("covered_ha", several ? jdbc.queryForObject(ORACLE_COVERED_SQL, Double.class, area, minOverlapHa) : first.get("overlap_ha"));
+        return rows;
+    }
+
+    private static List<Map<String, Object>> checked(List<Map<String, Object>> rows) {
         Map<String, Object> first = rows.get(0);
         if (Boolean.TRUE.equals(first.get("empty"))) {
             throw new IllegalArgumentException("the polygon has no area (send a Polygon or MultiPolygon)");
@@ -165,6 +209,11 @@ public class CarInAreaBlock implements ReportBlock {
                 || number(first.get("min_lat")) < -90 || number(first.get("max_lat")) > 90) {
             throw new IllegalArgumentException("the polygon coordinates must be longitude/latitude in degrees");
         }
+        return rows;
+    }
+
+    static Map<String, Object> result(List<Map<String, Object>> rows, int limit) {
+        Map<String, Object> first = rows.get(0);
         double areaHa = number(first.get("area_ha"));
         if (areaHa <= 0) throw new IllegalArgumentException("the polygon has no area");
         Double area = CarValues.hectares(areaHa);

@@ -41,11 +41,17 @@ public class CarPropertyBlock implements ReportBlock {
             + " LEFT JOIN " + Q_TIPO_IMOVEL + " t ON t.codigo = v.ind_tipo"
             + " LEFT JOIN " + Q_CONDICAO + " c ON c.id = v.condicao_id"
             + " WHERE i.cod_imovel = ?";
+    static final String ORACLE_SQL = CarTables.oracle(SQL);
 
     private final BlockQueries queries;
 
     public CarPropertyBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -119,7 +125,7 @@ public class CarPropertyBlock implements ReportBlock {
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
         String codImovel = CarValues.codImovel(inputs);
-        List<Map<String, Object>> rows = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(SQL, (rs, n) -> {
+        List<Map<String, Object>> rows = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(queries.isOracle() ? ORACLE_SQL : SQL, (rs, n) -> {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("codImovel", rs.getString("cod_imovel"));
             out.put("uf", rs.getString("uf"));

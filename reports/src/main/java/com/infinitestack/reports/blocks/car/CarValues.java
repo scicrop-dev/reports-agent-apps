@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 import com.infinitestack.reports.engine.DataType;
@@ -59,9 +60,9 @@ final class CarValues {
         return date == null ? null : date.toString();
     }
 
-    /** A timestamptz column as an ISO offset date-time string (what {@link DataType#DATETIME} expects), or null. */
+    /** A timestamptz column as an ISO offset date-time string in UTC (what {@link DataType#DATETIME} expects), or null. */
     static String isoDateTime(ResultSet rs, String column) throws SQLException {
         OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
-        return value == null ? null : value.toString();
+        return value == null ? null : value.withOffsetSameInstant(ZoneOffset.UTC).toString();
     }
 }

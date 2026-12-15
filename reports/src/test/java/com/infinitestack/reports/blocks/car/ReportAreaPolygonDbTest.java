@@ -85,10 +85,18 @@ class ReportAreaPolygonDbTest {
                 "[[[[0,0],[0.1,0],[0.1,0.1],[0,0.1],[0,0]]],[[[0.05,0],[0.15,0],[0.15,0.1],[0.05,0.1],[0.05,0]]]]")), full * 0.001);
     }
 
+    /** The edges of the two overlap along the same parallels: Oracle's RECTIFY_GEOMETRY, on both at once, drops what they share. */
+    @Test
+    void countsOnceWhatTwoPolygonsShare() throws Exception {
+        double first = hectares(area("Polygon", "[[[-52.21,-12.64],[-52.17,-12.64],[-52.17,-12.61],[-52.21,-12.61],[-52.21,-12.64]]]"));
+        assertEquals(first * 1.5, hectares(area("MultiPolygon", "[[[[-52.21,-12.64],[-52.17,-12.64],[-52.17,-12.61],[-52.21,-12.61],[-52.21,-12.64]]],"
+                + "[[[-52.19,-12.64],[-52.15,-12.64],[-52.15,-12.61],[-52.19,-12.61],[-52.19,-12.64]]]]")), first * 0.001);
+    }
+
     @Test
     void refusesWhatIsNotAnArea() {
         assertThrows(IllegalArgumentException.class, () -> area("Point", "[-52.2,-12.7]"));
         assertThrows(IllegalArgumentException.class, () -> area("Polygon", "[[[500000,8000000],[500100,8000000],[500100,8000100],[500000,8000000]]]"));
-        if (queries.isOracle()) assertThrows(IllegalArgumentException.class, () -> block.execute(Map.of("codImovel", "MT-1"), null));
+        if (queries.isOracle()) assertThrows(IllegalArgumentException.class, () -> block.execute(Map.of("gisDataset", "1"), null));
     }
 }

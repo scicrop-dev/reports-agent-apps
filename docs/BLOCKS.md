@@ -17,17 +17,20 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
 - **Oracle:** um Block só aparece como utilizável no Oracle se `supportsOracle()` devolver `true`. O padrão é
   `false`: quem tem SQL só de PostgreSQL/PostGIS é listado com o motivo e não pode ser liberado. Um Block que
   consulta os dois bancos escolhe o SQL por `BlockQueries.isOracle()`, com a versão Oracle (`ORACLE_..._SQL`) ao lado
-  da de PostGIS. Hoje funcionam no Oracle: `skillslab-python` (não usa SQL), os cinco `sathub-*`, os treze `brgeo-*` e
-  `report-area`, este só com polígono (código do CAR e dataset GIS falham com mensagem). O `area-environmental-overlaps`
-  cruza também as bases do CAR e espera o CAR no Oracle.
+  da de PostGIS. Funcionam no Oracle todos os Blocks, menos `isgeosam-field-candidates` e `cropcal-field-calendar`. No
+  `report-area`, o dataset GIS falha com mensagem: o Oracle não tem a aba GIS da Data Library.
   Para escrever um: nome da tabela por `BlockQueries.table(schema, tabela)` (`gold.x` → `GOLD_X`), booleano por
-  `BlockQueries.flag`, geometria por `OracleGeometry` (`param` manda o GeoJSON como `SDO_GEOMETRY`, `VALID_PARAM` a
-  saneia, `hectares` mede, `geoJson` lê); o SRID do parâmetro é o da coluna (Satellite Hub 4326, BR Geo 4674). Não use função do Spatial que rode na JVM do banco (`SDO_UTIL.FROM_GEOJSON`,
+  `BlockQueries.flag`, geometria por `OracleGeometry` (`param` manda os polígonos do GeoJSON, `VALID_PARAM` os
+  saneia e une, `hectares` mede, `unionHectares` mede a união de vários pedaços, `geoJson` lê) e, para mapas, por
+  `OracleMapGeometry` (simplifica e acha um ponto interno em Java); o SRID do parâmetro é o da coluna (Satellite Hub 4326, as outras bases 4674). Não use função do Spatial que rode na JVM do banco (`SDO_UTIL.FROM_GEOJSON`,
   `TO_GEOJSON`): há instalação sem ela. Também não use `SDO_BUFFER`: com SRID geográfico ele pode voltar vazio sem erro.
+  Nem `RECTIFY_GEOMETRY` num multipolígono cujos polígonos se sobrepõem: ele descarta a parte em comum quando as bordas quase
+  coincidem. Um polígono por vez e `SDO_AGGR_UNION`, como faz o `VALID_PARAM`.
   No BR Geo, os textos são `CLOB` (menos os da chave e do escopo da tabela): não servem para `=`, `GROUP BY` ou
   `ORDER BY` sem `DBMS_LOB.SUBSTR`, e JSON e array também são texto. As linhas lidas por `BlockQueries.read` já vêm com
   os tipos do Postgres (`OracleRowMapper`: inteiro como `Integer`/`Long`, `DATE` sem hora). Distância no Oracle é
   esférica: difere até 0,5% da geodésica do PostGIS.
+  A tabela diária do NASA POWER não tem no Oracle o índice (lat, lon, dia), só (ano, bloco): filtre por `year` e `tile` (`PowerArea`).
 - Os outputs são JSON simples (String, Number, Boolean, Map, List). Geometria sai como GeoJSON
   (`ST_AsGeoJSON(geom, 6)`), em SIRGAS 2000 (SRID 4674, o das bases).
 - **Áreas em hectares** com `geography` (`ST_Area(geom::geography) / 1e4`) quando calculadas; as

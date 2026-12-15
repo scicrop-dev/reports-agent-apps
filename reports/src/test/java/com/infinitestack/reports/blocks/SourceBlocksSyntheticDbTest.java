@@ -27,7 +27,7 @@ import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexSeriesBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
  * The SQL of the BR Weather and Satellite Hub series Blocks, and the polygon path of
@@ -39,45 +39,20 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 class SourceBlocksSyntheticDbTest {
 
-    static final List<String> TABLES = List.of("br_weather_agent_app_nasa_power_cell", "br_weather_agent_app_nasa_power_daily", "br_weather_agent_app_chirps_day",
-            "satellite_hub_areas", "satellite_hub_analytics_indices", "satellite_hub_analytics_values");
+    static final List<String> SATHUB_TABLES = List.of("satellite_hub_areas", "satellite_hub_analytics_indices", "satellite_hub_analytics_values");
 
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
     static Path lake;
-    static boolean created;
 
     @BeforeAll
     static void createTables() throws Exception {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
-        }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_cell (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, tile text NOT NULL, elevation_m numeric(8,2), geom geometry(MultiPolygon, 4674), valid_to timestamptz)");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_daily (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, day date NOT NULL, year smallint NOT NULL, tile text NOT NULL, t2m numeric(9,3), t2m_max numeric(9,3),"
-                + " t2m_min numeric(9,3), rh2m numeric(9,3), ws2m numeric(9,3), allsky_sfc_sw_dwn numeric(9,3), prectotcorr numeric(9,3),"
-                + " valid_to timestamptz)");
-        jdbc.execute("CREATE UNIQUE INDEX ON gold.br_weather_agent_app_nasa_power_daily (lat, lon, day) WHERE valid_to IS NULL");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_chirps_day (id bigserial PRIMARY KEY, day date NOT NULL, year smallint NOT NULL,"
-                + " month smallint NOT NULL, variant text NOT NULL, source_url text NOT NULL, path text NOT NULL, size_bytes bigint NOT NULL,"
-                + " sha256 text NOT NULL, width integer NOT NULL, height integer NOT NULL, west double precision NOT NULL,"
-                + " south double precision NOT NULL, east double precision NOT NULL, north double precision NOT NULL, crs text NOT NULL,"
-                + " nodata double precision NOT NULL, valid_to timestamptz)");
+        tables = AgentAppTestTables.create("br_weather_agent_app_", "nasa_power_cell", "nasa_power_daily", "chirps_day");
+        jdbc = tables.jdbc();
+        queries = tables.queries();
+        lake = Files.createTempDirectory("chirps-lake");
+        if (tables.oracle) return; // Satellite Hub on Oracle is in SatelliteHubSyntheticDbTest
         jdbc.execute("CREATE TABLE gold.satellite_hub_areas (id bigserial PRIMARY KEY, farm_name text, block_name text, parcel_name text,"
                 + " area_ha numeric, geom geometry(MultiPolygon, 4326))");
         jdbc.execute("CREATE TABLE gold.satellite_hub_analytics_indices (id bigserial PRIMARY KEY, slug text, name text, description text,"
@@ -85,14 +60,14 @@ class SourceBlocksSyntheticDbTest {
         jdbc.execute("CREATE TABLE gold.satellite_hub_analytics_values (index_id bigint, area_id bigint, acquired_at timestamptz, mean double precision,"
                 + " min_value double precision, max_value double precision, p10 double precision, p90 double precision, valid_pixels integer,"
                 + " valid_area_pct double precision)");
-        queries = new BlockQueries(dataSource);
-        lake = Files.createTempDirectory("chirps-lake");
     }
 
     @AfterAll
     static void dropTables() throws Exception {
-        if (created) for (String table : TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) {
+            if (!tables.oracle) for (String table : SATHUB_TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
+            tables.close();
+        }
         if (lake != null) {
             try (var files = Files.walk(lake)) {
                 files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
@@ -232,6 +207,7 @@ class SourceBlocksSyntheticDbTest {
 
     @Test
     void indexSeriesTakesAFromToWindow() throws Exception {
+        assumeTrue(!tables.oracle, "Satellite Hub on Oracle is in SatelliteHubSyntheticDbTest");
         jdbc.update("INSERT INTO gold.satellite_hub_areas (id, farm_name, block_name, parcel_name, area_ha, geom)"
                 + " VALUES (1, 'F', 'B', 'T1', 100, ST_Multi(ST_MakeEnvelope(-52.2, -12.7, -52.1, -12.6, 4326)))");
         jdbc.update("INSERT INTO gold.satellite_hub_analytics_indices (id, slug, name, description, collection, enabled)"

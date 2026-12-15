@@ -3,14 +3,17 @@ package com.infinitestack.reports.blocks.brgeo;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.*;
 
 import java.awt.Color;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,6 +29,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleMapGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -68,39 +72,58 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
                 String label, String detail, boolean checks, boolean near) {}
 
     private static final String CURRENT = "t.valid_to IS NULL";
-    private static final String ACTIVE_EMBARGO = CURRENT + " AND COALESCE(t.sit_cancelado, 'N') <> 'S' AND COALESCE(t.sit_desembargo, 'N') <> 'S'";
-    private static final String EMBARGO_LABEL = "concat_ws(' ', 'Termo', t.num_tad, NULLIF(t.ser_tad, ''))";
-    private static final String EMBARGO_DETAIL = "'embargo de ' || to_char(t.dat_embargo, 'YYYY-MM-DD')";
 
     /** The usual classes in words; any other goes as INPE publishes it. */
-    private static final String DETER_LABEL = "CASE t.classname" + BrGeoDeterAlertsBlock.CLASS_LABELS.entrySet().stream()
+    private static final String DETER_LABELS = BrGeoDeterAlertsBlock.CLASS_LABELS.entrySet().stream()
             .sorted(Map.Entry.comparingByKey())
-            .map(e -> " WHEN '" + e.getKey() + "' THEN '" + e.getValue() + "'").collect(java.util.stream.Collectors.joining())
-            + " ELSE t.classname END";
+            .map(e -> " WHEN '" + e.getKey() + "' THEN '" + e.getValue() + "'").collect(java.util.stream.Collectors.joining());
 
     /** In the order of the report; the order on the map is the reverse, so the first ones stay on top. */
-    static final List<Base> BASES = List.of(
-            new Base("TI", "Terras indígenas", "FUNAI", "funai_indigenous_lands", 0xE0A100, FILL, Q_INDIGENOUS_LAND + " t", CURRENT,
-                    "t.no_ti", "t.ds_fase_ti", true, true),
-            new Base("QUILOMBOLA", "Territórios quilombolas", "INCRA", "incra_quilombola_territories", 0xC45AD0, FILL,
-                    Q_QUILOMBOLA_TERRITORY + " t", CURRENT, "t.no_comunidade", "t.ds_fase", true, true),
-            new Base("UC", "Unidades de conservação", "MMA (CNUC)", "mma_conservation_units", 0x2E9E5B, FILL, Q_CONSERVATION_UNIT + " t",
-                    CURRENT, "t.nome_uc", "concat_ws(', ', t.categoria, t.grupo, lower(t.esfera))", true, true),
-            new Base("EMBARGO", "Embargos ativos", "IBAMA", "ibama_embargoes", 0xA31515, FILL, Q_EMBARGO + " t", ACTIVE_EMBARGO,
-                    EMBARGO_LABEL, EMBARGO_DETAIL, true, false),
-            new Base("PRODES", "Desmatamento desde ago/2008 (PRODES)", "INPE", "inpe_prodes", 0x2456C4, FILL, Q_PRODES_INCREMENT + " t",
-                    CURRENT + " AND t.product <> 'prodes_legal_amz' AND t.year >= " + BrGeoProdesBlock.FIRST_YEAR_AFTER_CUTOFF,
-                    "'Desmatamento PRODES ' || t.year", "'mapeado no ano PRODES ' || t.year", true, false),
-            new Base("DETER", "Alertas de desmatamento e degradação (DETER)", "INPE", "inpe_deter", 0x6D4C41, Style.OUTLINE, Q_DETER_ALERT + " t",
-                    CURRENT, DETER_LABEL, "'alerta de ' || to_char(t.view_date, 'YYYY-MM-DD')", true, false),
-            car("APPS", "APP declarada", 0xE0A100),
-            car("RESERVA_LEGAL", "Reserva Legal declarada", 0x2E9E5B),
-            car("HIDROGRAFIA", "Hidrografia declarada", 0x2456C4));
+    static final List<Base> BASES = bases(false);
+    static final List<Base> ORACLE_BASES = bases(true);
 
-    private static Base car(String layer, String name, int color) {
+    /** The texts of BR Geo are CLOBs on Oracle, where the labels are sorted and compared. */
+    private static String text(boolean oracle, String column) {
+        return oracle ? BrGeoValues.oracleText(column) : column;
+    }
+
+    /** The values that are not null, with a separator between them (concat_ws, which Oracle does not have). */
+    private static String join(boolean oracle, String separator, String... values) {
+        if (!oracle) return "concat_ws('" + separator + "', " + String.join(", ", values) + ")";
+        return "LTRIM(" + Arrays.stream(values).map(v -> "CASE WHEN " + v + " IS NOT NULL THEN '" + separator + "' || " + v + " END")
+                .collect(java.util.stream.Collectors.joining(" || ")) + ", '" + separator + "')";
+    }
+
+    private static List<Base> bases(boolean oracle) {
+        UnaryOperator<String> text = column -> text(oracle, column);
+        return List.of(
+                new Base("TI", "Terras indígenas", "FUNAI", "funai_indigenous_lands", 0xE0A100, FILL, Q_INDIGENOUS_LAND + " t", CURRENT,
+                        text.apply("t.no_ti"), text.apply("t.ds_fase_ti"), true, true),
+                new Base("QUILOMBOLA", "Territórios quilombolas", "INCRA", "incra_quilombola_territories", 0xC45AD0, FILL,
+                        Q_QUILOMBOLA_TERRITORY + " t", CURRENT, text.apply("t.no_comunidade"), text.apply("t.ds_fase"), true, true),
+                new Base("UC", "Unidades de conservação", "MMA (CNUC)", "mma_conservation_units", 0x2E9E5B, FILL, Q_CONSERVATION_UNIT + " t",
+                        CURRENT, text.apply("t.nome_uc"),
+                        join(oracle, ", ", text.apply("t.categoria"), text.apply("t.grupo"), "lower(" + text.apply("t.esfera") + ")"), true, true),
+                new Base("EMBARGO", "Embargos ativos", "IBAMA", "ibama_embargoes", 0xA31515, FILL, Q_EMBARGO + " t",
+                        CURRENT + " AND COALESCE(" + text.apply("t.sit_cancelado") + ", 'N') <> 'S'"
+                                + " AND COALESCE(" + text.apply("t.sit_desembargo") + ", 'N') <> 'S'",
+                        join(oracle, " ", "'Termo'", text.apply("t.num_tad"), "NULLIF(" + text.apply("t.ser_tad") + ", '')"),
+                        "CASE WHEN t.dat_embargo IS NOT NULL THEN 'embargo de ' || to_char(t.dat_embargo, 'YYYY-MM-DD') END", true, false),
+                new Base("PRODES", "Desmatamento desde ago/2008 (PRODES)", "INPE", "inpe_prodes", 0x2456C4, FILL, Q_PRODES_INCREMENT + " t",
+                        CURRENT + " AND " + text.apply("t.product") + " <> 'prodes_legal_amz' AND t.year >= " + BrGeoProdesBlock.FIRST_YEAR_AFTER_CUTOFF,
+                        "'Desmatamento PRODES ' || t.year", "'mapeado no ano PRODES ' || t.year", true, false),
+                new Base("DETER", "Alertas de desmatamento e degradação (DETER)", "INPE", "inpe_deter", 0x6D4C41, Style.OUTLINE, Q_DETER_ALERT + " t",
+                        CURRENT, "CASE " + text.apply("t.classname") + DETER_LABELS + " ELSE " + text.apply("t.classname") + " END",
+                        "'alerta de ' || to_char(t.view_date, 'YYYY-MM-DD')", true, false),
+                car("APPS", "APP declarada", 0xE0A100, oracle),
+                car("RESERVA_LEGAL", "Reserva Legal declarada", 0x2E9E5B, oracle),
+                car("HIDROGRAFIA", "Hidrografia declarada", 0x2456C4, oracle));
+    }
+
+    private static Base car(String layer, String name, int color, boolean oracle) {
         return new Base(layer, name, "SICAR", null, color, FILL, CarTables.Q_FEICAO + " t JOIN " + CarTables.Q_IMOVEL_VERSAO
                 + " v ON v.imovel_id = t.imovel_id AND v.valido_ate IS NULL AND v.ind_status <> 'CA'",
-                "t.valido_ate IS NULL AND t.camada = '" + layer + "'", "v.cod_imovel", "NULL::text", false, false);
+                "t.valido_ate IS NULL AND t.camada = '" + layer + "'", "v.cod_imovel", oracle ? "CAST(NULL AS VARCHAR2(1))" : "NULL::text", false, false);
     }
 
     static final String RIVER_SOURCE = "ana_hydrography";
@@ -189,14 +212,16 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
             + " WHERE t.valid_to IS NULL AND t.geom && ST_Expand(input.geom, ?)) n WHERE n.meters <= ? ORDER BY n.meters, n.label";
 
     /** Active embargo terms that only have a coordinate, inside the area. Parameters: GeoJSON. */
-    private static final String EMBARGO_POINTS_SQL = "WITH " + BrGeoValues.INPUT_CTE
-            + " SELECT " + EMBARGO_LABEL + " AS label, " + EMBARGO_DETAIL + " AS detail,"
-            + " t.num_longitude_tad AS lon, t.num_latitude_tad AS lat FROM input CROSS JOIN " + Q_EMBARGO + " t"
-            + " WHERE " + ACTIVE_EMBARGO + " AND t.geom IS NULL"
-            + " AND t.num_longitude_tad BETWEEN ST_XMin(input.geom) AND ST_XMax(input.geom)"
-            + " AND t.num_latitude_tad BETWEEN ST_YMin(input.geom) AND ST_YMax(input.geom)"
-            + " AND ST_Intersects(input.geom, ST_SetSRID(ST_MakePoint(t.num_longitude_tad, t.num_latitude_tad), 4674))"
-            + " ORDER BY t.dat_embargo DESC NULLS LAST, t.num_tad";
+    private static String embargoPointsSql(Base embargo) {
+        return "WITH " + BrGeoValues.INPUT_CTE
+                + " SELECT " + embargo.label() + " AS label, " + embargo.detail() + " AS detail,"
+                + " t.num_longitude_tad AS lon, t.num_latitude_tad AS lat FROM input CROSS JOIN " + Q_EMBARGO + " t"
+                + " WHERE " + embargo.where() + " AND t.geom IS NULL"
+                + " AND t.num_longitude_tad BETWEEN ST_XMin(input.geom) AND ST_XMax(input.geom)"
+                + " AND t.num_latitude_tad BETWEEN ST_YMin(input.geom) AND ST_YMax(input.geom)"
+                + " AND ST_Intersects(input.geom, ST_SetSRID(ST_MakePoint(t.num_longitude_tad, t.num_latitude_tad), 4674))"
+                + " ORDER BY t.dat_embargo DESC NULLS LAST, t.num_tad";
+    }
 
     /** Rivers in the map window, by name, with the length inside the area. Parameters: GeoJSON, window (4), simplification. */
     private static final String RIVERS_SQL = "WITH " + BrGeoValues.INPUT_CTE
@@ -214,6 +239,11 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
 
     public EnvironmentalOverlapsBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -303,11 +333,18 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         String geoJson = BrGeoValues.geoJson(inputs);
         double minHa = inputs.get("minOverlapHa") instanceof Number n ? Math.max(0, n.doubleValue()) : DEFAULT_MIN_OVERLAP_HA;
         double nearKm = inputs.get("nearKm") instanceof Number n ? Math.max(0, Math.min(MAX_NEAR_KM, n.doubleValue())) : DEFAULT_NEAR_KM;
-        return queries.read(QUERY_TIMEOUT, jdbc -> cross(jdbc, geoJson, minHa, nearKm));
+        return queries.read(QUERY_TIMEOUT, jdbc -> {
+            try {
+                return cross(jdbc, geoJson, queries.isOracle() ? new OracleOverlaps(jdbc, BrGeoValues.area(queries, inputs)) : null, minHa, nearKm);
+            } catch (SQLException e) {
+                throw new IllegalStateException(e); // a geometry that came from Oracle could not be read
+            }
+        });
     }
 
-    private Map<String, Object> cross(JdbcTemplate jdbc, String geoJson, double minHa, double nearKm) {
-        Map<String, Object> area = jdbc.queryForMap(AREA_SQL, geoJson);
+    /** {@code oracle}: the reads on an Oracle destination; null on PostgreSQL. */
+    private Map<String, Object> cross(JdbcTemplate jdbc, String geoJson, OracleOverlaps oracle, double minHa, double nearKm) throws SQLException {
+        Map<String, Object> area = oracle != null ? oracle.area() : jdbc.queryForMap(AREA_SQL, geoJson);
         if (area.get("min_lon") == null) throw new IllegalArgumentException("the geometry has no polygon");
         double areaHa = number(area, "area_ha");
         Viewport view = Viewport.fit(number(area, "min_lon"), number(area, "min_lat"), number(area, "max_lon"), number(area, "max_lat"),
@@ -317,8 +354,8 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         // Degrees that surely contain nearKm, in longitude too (a degree shrinks with the latitude)
         double degrees = nearKm / 110 / view.cosLat() + 0.001;
         Map<String, Map<String, Object>> loads = new LinkedHashMap<>();
-        jdbc.queryForList(STATUS_SQL).forEach(row -> loads.put((String) row.get("source_id"), row));
-        jdbc.queryForList(CAR_LAYERS_SQL, geoJson).forEach(row -> loads.put((String) row.get("source_id"), row));
+        (oracle != null ? oracle.status() : jdbc.queryForList(STATUS_SQL)).forEach(row -> loads.put((String) row.get("source_id"), row));
+        (oracle != null ? oracle.carLayers() : jdbc.queryForList(CAR_LAYERS_SQL, geoJson)).forEach(row -> loads.put((String) row.get("source_id"), row));
 
         List<Map<String, Object>> bases = new ArrayList<>();
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -327,17 +364,20 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         Map<Base, List<String>> drawn = new LinkedHashMap<>();
         int checkCount = 0;
         boolean truncated = false;
-        for (Base base : BASES) {
-            List<Map<String, Object>> pieces = jdbc.queryForList(overlapSql(base), geoJson, minHa, pixel);
-            List<Map<String, Object>> points = base.code().equals("EMBARGO") ? jdbc.queryForList(EMBARGO_POINTS_SQL, geoJson) : List.of();
+        for (Base base : oracle != null ? ORACLE_BASES : BASES) {
+            List<Map<String, Object>> pieces = oracle != null ? oracle.pieces(base, minHa, pixel, !base.near())
+                    : jdbc.queryForList(overlapSql(base), geoJson, minHa, pixel);
+            List<Map<String, Object>> points = !base.code().equals("EMBARGO") ? List.of()
+                    : oracle != null ? oracle.embargoPoints(base, area) : jdbc.queryForList(embargoPointsSql(base), geoJson);
             int count = (pieces.isEmpty() ? 0 : ((Number) pieces.get(0).get("total")).intValue()) + points.size();
             double ha = pieces.isEmpty() ? 0 : number(pieces.get(0), "union_ha");
             List<String> geometries = new ArrayList<>();
             if (base.near()) {
                 Set<Object> inside = new HashSet<>();
                 pieces.forEach(p -> inside.add(p.get("id")));
-                for (Map<String, Object> row : jdbc.queryForList(nearSql(base), geoJson, window[0], window[1], window[2], window[3], pixel,
-                        degrees, nearKm * 1000)) {
+                List<Map<String, Object>> near = oracle != null ? oracle.near(base, pixel, nearKm * 1000)
+                        : jdbc.queryForList(nearSql(base), geoJson, window[0], window[1], window[2], window[3], pixel, degrees, nearKm * 1000);
+                for (Map<String, Object> row : near) {
                     geometries.add((String) row.get("geojson"));
                     if (!inside.contains(row.get("id"))) nearby.add(near(base, row, false));
                 }
@@ -345,7 +385,7 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
                 pieces.forEach(p -> geometries.add((String) p.get("geojson")));
             }
             drawn.put(base, geometries);
-            bases.add(base(base, status(jdbc, base, geoJson, loads, Boolean.TRUE.equals(area.get("has_property"))), loads, count, ha, areaHa));
+            bases.add(base(base, status(jdbc, base, geoJson, oracle, loads, Boolean.TRUE.equals(area.get("has_property"))), loads, count, ha, areaHa));
             if (!base.checks()) continue;
             List<Map<String, Object>> found = new ArrayList<>(pieces);
             found.addAll(points);
@@ -357,11 +397,15 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
                 marks.add(new OverlapMapRenderer.Mark(checks.size(), number(row, "lon"), number(row, "lat")));
             }
         }
-        for (Map<String, Object> row : jdbc.queryForList(STUDY_SQL, geoJson, degrees, nearKm * 1000)) nearby.add(near(BASES.get(0), row, true));
+        List<Map<String, Object>> studies = oracle != null ? oracle.studies(nearKm * 1000) : jdbc.queryForList(STUDY_SQL, geoJson, degrees, nearKm * 1000);
+        for (Map<String, Object> row : studies) nearby.add(near(BASES.get(0), row, true));
         nearby.sort((a, b) -> Double.compare((Double) a.get("distanceKm"), (Double) b.get("distanceKm")));
 
-        List<Map<String, Object>> riverRows = jdbc.queryForList(RIVERS_SQL, geoJson, window[0], window[1], window[2], window[3], pixel);
-        String outline = jdbc.queryForObject(OUTLINE_SQL, String.class, geoJson, pixel);
+        List<Map<String, Object>> riverRows = oracle != null ? oracle.rivers(window, pixel)
+                : jdbc.queryForList(RIVERS_SQL, geoJson, window[0], window[1], window[2], window[3], pixel);
+        @SuppressWarnings("unchecked")
+        String outline = oracle != null ? OracleMapGeometry.polygons((Map<String, Object>) area.get("geojson"), pixel)
+                : jdbc.queryForObject(OUTLINE_SQL, String.class, geoJson, pixel);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("areaHa", BrGeoValues.hectares(areaHa));
@@ -402,17 +446,18 @@ public class EnvironmentalOverlapsBlock implements ReportBlock {
         return new double[] {view.minLon() - lon, view.minLat() - lat, view.maxLon() + lon, view.maxLat() + lat};
     }
 
-    private String status(JdbcTemplate jdbc, Base base, String geoJson, Map<String, Map<String, Object>> loads, boolean hasProperty) {
+    private String status(JdbcTemplate jdbc, Base base, String geoJson, OracleOverlaps oracle, Map<String, Map<String, Object>> loads, boolean hasProperty) {
         if (base.source() == null) {
             if (hasProperty) return loadStatus(loads.get(base.code()));
-            String properties = loadStatus(jdbc.queryForMap(CAR_STATES_SQL, geoJson));
+            String properties = loadStatus(oracle != null ? oracle.carStates() : jdbc.queryForMap(CAR_STATES_SQL, geoJson));
             return properties.equals(LOADED) ? NO_PROPERTY : properties;
         }
         String loaded = loadStatus(loads.get(base.source()));
         if (loaded.equals(NOT_LOADED)) return loaded;
+        Object input = oracle != null ? oracle.input() : geoJson;
         boolean monitored = switch (base.code()) {
-            case "PRODES" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, geoJson, Q_PRODES_INCREMENT, BrGeoProdesBlock.PRODUCTS, false));
-            case "DETER" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, geoJson, Q_DETER_ALERT, BrGeoDeterAlertsBlock.PRODUCTS, false));
+            case "PRODES" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, input, Q_PRODES_INCREMENT, BrGeoProdesBlock.PRODUCTS, false));
+            case "DETER" -> MonitoringCoverage.monitored(MonitoringCoverage.check(queries, jdbc, input, Q_DETER_ALERT, BrGeoDeterAlertsBlock.PRODUCTS, false));
             default -> true;
         };
         return monitored ? loaded : NOT_MONITORED;
