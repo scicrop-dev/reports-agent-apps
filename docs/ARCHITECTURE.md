@@ -1318,11 +1318,14 @@ O host informa o banco em `IS_DESTINATION_DB` e as credenciais em `SPRING_DATASO
 | JSON gravado | `jsonb` | `CLOB` |
 | DDL | `SchemaInitializer` | `SchemaInitializer.ORACLE_DDL` |
 | Leitura dos Blocks | transação read-only + `statement_timeout` | transação read-only + query timeout do JDBC |
+| Geometria nos Blocks | PostGIS, GeoJSON por `ST_GeomFromGeoJSON` | Oracle Spatial, `SDO_GEOMETRY` montada e lida em Java (`engine/block/OracleGeometry`), sem função que rode na JVM do banco |
 | Catálogo local (sem token) | `information_schema` | `USER_TAB_COLUMNS`; `GOLD_X` vira `gold.x` |
 
 Criar, editar, publicar, executar, gerar PDF e evidências funcionam nos dois. Já um Block só roda no Oracle quando
 declara `supportsOracle()` (BLOCKS.md §1): os demais aparecem com a situação `UNSUPPORTED`, não podem ser
-liberados, e um relatório que os usa diz isso na validação. No Oracle também não há a aba GIS da Data Library
+liberados, e um relatório que os usa diz isso na validação. Hoje leem o Oracle os Blocks do Satellite Hub e o
+`report-area` com polígono. Por alguns segundos depois de uma tabela mudar de estrutura, o Oracle recusa lê-la em
+transação read-only (ORA-01466); o `BlockQueries` espera e tenta mais uma vez. No Oracle também não há a aba GIS da Data Library
 (`GisAreas`) nem a criação das tabelas do is-geo-sam.
 
 ## 47.3 API (sob `/api/plugins/reports/api`)

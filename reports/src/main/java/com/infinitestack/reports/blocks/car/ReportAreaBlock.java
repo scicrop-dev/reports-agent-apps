@@ -18,6 +18,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -43,12 +44,23 @@ public class ReportAreaBlock implements ReportBlock {
             + " ST_XMin(geom) AS min_lon, ST_YMin(geom) AS min_lat, ST_XMax(geom) AS max_lon, ST_YMax(geom) AS max_lat,"
             + " ST_NPoints(geom) AS vertices FROM g";
 
+    /** {@link #POLYGON_SQL} on Oracle; the bounding box and the vertices are counted on the GeoJSON. */
+    static final String ORACLE_POLYGON_SQL = "SELECT g.geom, " + OracleGeometry.hectares("g.geom") + " AS area_ha,"
+            + " SDO_UTIL.INTERIOR_POINT(g.geom, " + OracleGeometry.TOLERANCE + ") AS inner_point"
+            + " FROM (SELECT " + OracleGeometry.VALID_PARAM + " AS geom FROM dual) g";
+
     private final BlockQueries queries;
     private final GisAreas gis;
 
     public ReportAreaBlock(BlockQueries queries, GisAreas gis) {
         this.queries = queries;
         this.gis = gis;
+    }
+
+    /** Only with a polygon: the CAR and the GIS datasets are read from PostGIS. */
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -112,6 +124,7 @@ public class ReportAreaBlock implements ReportBlock {
                 List.of(
                         "Coordinates must be longitude/latitude in degrees; SIRGAS 2000 and WGS 84 differ by less than a metre.",
                         "A CAR code on an instance without the car-agent-app data fails.",
+                        "On an instance whose destination is Oracle only a polygon works; a CAR code or a GIS dataset fails.",
                         "A GIS dataset with more than " + GisAreas.MAX_FEATURES + " polygons needs one feature picked.",
                         "GIS data is stored in WGS 84 (EPSG:4326) and read as SIRGAS 2000, like a polygon given by the user."),
                 "SICAR (car-agent-app) for a CAR code; the polygon given by the user; the GIS tab of the Data Library (bronze.is_geo_ref*)",
@@ -135,6 +148,9 @@ public class ReportAreaBlock implements ReportBlock {
                     : "give a CAR code (codImovel), a polygon (geometry) or a GIS dataset (gisDataset)");
         }
         if (gisFeature != null && gisDataset == null) throw new IllegalArgumentException("gisFeature needs the GIS dataset (gisDataset)");
+        if (geometry == null && queries.isOracle()) {
+            throw new IllegalArgumentException("on an Oracle destination the area can only be a polygon: CAR codes and GIS datasets are not read there yet");
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> area;
         if (codImovel != null) {
@@ -205,7 +221,7 @@ public class ReportAreaBlock implements ReportBlock {
         String geoJson = geometryOf(geometry);
         Map<String, Object> result;
         try {
-            result = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(POLYGON_SQL, (rs, n) -> {
+            result = queries.isOracle() ? oraclePolygon(geoJson) : queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(POLYGON_SQL, (rs, n) -> {
                 if (rs.getBoolean("empty")) throw new IllegalArgumentException("the polygon has no area (send a Polygon or MultiPolygon)");
                 BigDecimal minLon = rs.getBigDecimal("min_lon");
                 BigDecimal minLat = rs.getBigDecimal("min_lat");
@@ -222,6 +238,32 @@ public class ReportAreaBlock implements ReportBlock {
         }
         if (((Double) result.get("areaHa")) <= 0) throw new IllegalArgumentException("the polygon has no area");
         return result;
+    }
+
+    private Map<String, Object> oraclePolygon(String text) {
+        return queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(ORACLE_POLYGON_SQL, (rs, n) -> {
+            Map<String, Object> geoJson = OracleGeometry.geoJson(rs.getObject("geom"));
+            double[] point = OracleGeometry.point(rs.getObject("inner_point"));
+            if (geoJson == null || point == null) throw new IllegalArgumentException("the polygon has no area (send a Polygon or MultiPolygon)");
+            List<List<BigDecimal>> positions = OracleGeometry.positions(geoJson);
+            // ST_AsGeoJSON writes it for SIRGAS 2000; kept so that the output is the same on both databases.
+            geoJson.put("crs", Map.of("type", "name", "properties", Map.of("name", "EPSG:4674")));
+            return row(json(geoJson), rs.getBigDecimal("area_ha"), BigDecimal.valueOf(point[1]), BigDecimal.valueOf(point[0]),
+                    edge(positions, 0, false), edge(positions, 1, false), edge(positions, 0, true), edge(positions, 1, true), positions.size());
+        }, OracleGeometry.param(readJson(text))));
+    }
+
+    private static BigDecimal edge(List<List<BigDecimal>> positions, int axis, boolean max) {
+        var values = positions.stream().map(p -> p.get(axis));
+        return (max ? values.max(BigDecimal::compareTo) : values.min(BigDecimal::compareTo)).orElseThrow();
+    }
+
+    private static String json(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("cannot write the geometry", e);
+        }
     }
 
     /** The geometry to give PostGIS: a Feature's geometry, a FeatureCollection's as a GeometryCollection. */

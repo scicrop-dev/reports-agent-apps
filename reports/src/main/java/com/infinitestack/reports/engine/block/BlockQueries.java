@@ -1,12 +1,15 @@
 package com.infinitestack.reports.engine.block;
 
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.function.Function;
 
 import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
@@ -22,6 +25,8 @@ import com.infinitestack.reports.config.DestinationDbProperties;
 @Component
 public class BlockQueries {
 
+    private static final Duration TABLE_CHANGED_PAUSE = Duration.ofSeconds(4);
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate readOnly;
     private final boolean oracle;
@@ -36,7 +41,7 @@ public class BlockQueries {
         this(dataSource, false);
     }
 
-    private BlockQueries(DataSource dataSource, boolean oracle) {
+    public BlockQueries(DataSource dataSource, boolean oracle) {
         this.oracle = oracle;
         this.jdbc = new JdbcTemplate(dataSource);
         DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
@@ -48,6 +53,33 @@ public class BlockQueries {
 
     /** Runs {@code work} in a read-only transaction whose statements are cut after {@code timeout}. */
     public <T> T read(Duration timeout, Function<JdbcTemplate, T> work) {
+        try {
+            return readOnce(timeout, work);
+        } catch (DataAccessException e) {
+            if (!oracle || !tableJustChanged(e)) throw e;
+            pause();
+            return readOnce(timeout, work);
+        }
+    }
+
+    /**
+     * ORA-01466: for some seconds after a table is created or altered (the app that owns it was just
+     * installed or updated), Oracle refuses to read it in a read-only transaction.
+     */
+    private static boolean tableJustChanged(DataAccessException e) {
+        return e.getCause() instanceof SQLException sql && sql.getErrorCode() == 1466;
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(TABLE_CHANGED_PAUSE.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted", e);
+        }
+    }
+
+    private <T> T readOnce(Duration timeout, Function<JdbcTemplate, T> work) {
         return readOnly.execute(status -> {
             if (oracle) {
                 JdbcTemplate timed = new JdbcTemplate(jdbc.getDataSource());
@@ -61,6 +93,16 @@ public class BlockQueries {
 
     public boolean isOracle() {
         return oracle;
+    }
+
+    /** The physical name of a table: {@code gold.x}, or {@code GOLD_X} on Oracle, where the layer is a prefix in the user's schema. */
+    public String table(String schema, String table) {
+        return oracle ? (schema + "_" + table).toUpperCase(Locale.ROOT) : schema + "." + table;
+    }
+
+    /** A boolean column as read: Oracle keeps it as NUMBER(1). Null when the column is null. */
+    public static Boolean flag(Object value) {
+        return value instanceof Number n ? n.intValue() != 0 : (Boolean) value;
     }
 
     /** The plain template, for code that manages its own transaction (catalog fallback). */

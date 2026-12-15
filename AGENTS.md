@@ -101,6 +101,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   sintéticas num PostGIS descartável, com as mesmas variáveis do teste de ponta a ponta
   (`REPORTS_TEST_DB_*`; ex.: `docker run -p 55439:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4`).
   Se as tabelas `gold.br_geo_agent_app_zarc_risk` etc. já existirem no banco, ele é pulado.
+- **SQL de Block nos dois bancos:** `SatelliteHubSyntheticDbTest` e `ReportAreaPolygonDbTest` rodam no PostGIS e no Oracle com as
+  mesmas asserções e variáveis (`REPORTS_TEST_DB_*`). O Oracle precisa do Spatial: use `gvenzl/oracle-free:23` (a imagem
+  `-slim` não tem). Block que passar a ler Oracle entra no mesmo esquema.
 - **Testes contra o banco de dev** (somente leitura, consultas por imóvel): `CarBlocksDevDbTest`,
   `CarPropertyMapDevDbTest`, `BrGeoBlocksDevDbTest` e `SatelliteHubDevDbTest` rodam com
   `CAR_TEST_DB_URL`/`CAR_TEST_DB_USER`/`CAR_TEST_DB_PASSWORD`.

@@ -16,8 +16,13 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
   catálogo verifica antes de liberar e antes de cada execução.
 - **Oracle:** um Block só aparece como utilizável no Oracle se `supportsOracle()` devolver `true`. O padrão é
   `false`: quem tem SQL só de PostgreSQL/PostGIS é listado com o motivo e não pode ser liberado. Um Block que
-  consulta os dois bancos escolhe o SQL por `BlockQueries.isOracle()`. Hoje só `skillslab-python` (não usa SQL)
-  funciona no Oracle.
+  consulta os dois bancos escolhe o SQL por `BlockQueries.isOracle()`, com a versão Oracle (`ORACLE_..._SQL`) ao lado
+  da de PostGIS. Hoje funcionam no Oracle: `skillslab-python` (não usa SQL), os cinco `sathub-*` e `report-area`, este
+  só com polígono (código do CAR e dataset GIS falham com mensagem).
+  Para escrever um: nome da tabela por `BlockQueries.table(schema, tabela)` (`gold.x` → `GOLD_X`), booleano por
+  `BlockQueries.flag`, geometria por `OracleGeometry` (`param` manda o GeoJSON como `SDO_GEOMETRY`, `VALID_PARAM` a
+  saneia, `hectares` mede, `geoJson` lê). Não use função do Spatial que rode na JVM do banco (`SDO_UTIL.FROM_GEOJSON`,
+  `TO_GEOJSON`): há instalação sem ela.
 - Os outputs são JSON simples (String, Number, Boolean, Map, List). Geometria sai como GeoJSON
   (`ST_AsGeoJSON(geom, 6)`), em SIRGAS 2000 (SRID 4674, o das bases).
 - **Áreas em hectares** com `geography` (`ST_Area(geom::geography) / 1e4`) quando calculadas; as

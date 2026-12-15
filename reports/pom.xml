@@ -41,7 +41,6 @@
         <dependency>
             <groupId>com.oracle.database.jdbc</groupId>
             <artifactId>ojdbc11</artifactId>
-            <scope>runtime</scope>
         </dependency>
 
         <!-- Report templates: logic-less {{namespace.field}} (ROADMAP D5) -->

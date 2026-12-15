@@ -21,6 +21,7 @@ import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.DataRequirement;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -54,12 +55,25 @@ public class SatelliteHubAreaRequestBlock implements ReportBlock {
             + " WHERE a.agent_uuid IS NOT NULL"
             + " AND EXISTS (SELECT 1 FROM gold.satellite_hub_analytics_values v WHERE v.area_id = a.id)";
 
+    /** {@link #REGISTERED_SQL} on Oracle. No row when no such farm touches the area. */
+    static final String ORACLE_REGISTERED_SQL = "SELECT " + OracleGeometry.hectares("SDO_GEOM.SDO_INTERSECTION(farms, area, " + OracleGeometry.TOLERANCE + ")")
+            + " / NULLIF(" + OracleGeometry.hectares("area") + ", 0) FROM ("
+            + "SELECT SDO_AGGR_UNION(SDOAGGRTYPE(a.geom, " + OracleGeometry.TOLERANCE + ")) AS farms, " + OracleGeometry.VALID_PARAM + " AS area"
+            + " FROM GOLD_SATELLITE_HUB_AREAS a WHERE SDO_ANYINTERACT(a.geom, " + OracleGeometry.VALID_PARAM + ") = 'TRUE'"
+            + " AND a.agent_uuid IS NOT NULL"
+            + " AND EXISTS (SELECT 1 FROM GOLD_SATELLITE_HUB_ANALYTICS_VALUES v WHERE v.area_id = a.id)) WHERE farms IS NOT NULL";
+
     private final BlockQueries queries;
     private final AreaRequests requests;
 
     public SatelliteHubAreaRequestBlock(BlockQueries queries, AreaRequests requests) {
         this.queries = queries;
         this.requests = requests;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -139,6 +153,12 @@ public class SatelliteHubAreaRequestBlock implements ReportBlock {
     }
 
     private boolean registered(Object geometry) {
+        if (queries.isOracle()) {
+            Object area = OracleGeometry.param(geometry);
+            List<Double> shares = queries.read(Duration.ofSeconds(20),
+                    jdbc -> jdbc.queryForList(ORACLE_REGISTERED_SQL, Double.class, area, area));
+            return !shares.isEmpty() && shares.get(0) != null && shares.get(0) >= REGISTERED_SHARE;
+        }
         String geoJson;
         try {
             geoJson = JSON.writeValueAsString(geometry);
