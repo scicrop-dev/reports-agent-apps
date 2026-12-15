@@ -273,9 +273,14 @@ public class SchemaInitializer {
             try {
                 jdbc.execute(ddl.formatted(appSchema.table("")).trim());
             } catch (DataAccessException e) {
-                if (!(e.getMostSpecificCause() instanceof SQLException sql && ORACLE_ALREADY_EXISTS.contains(sql.getErrorCode()))) throw e;
+                if (!alreadyExists(e)) throw e;
             }
         }
+    }
+
+    /** Oracle's SQLException has a cause of its own, without the code: look at the exception itself, not at the root. */
+    private static boolean alreadyExists(DataAccessException e) {
+        return e.getCause() instanceof SQLException sql && ORACLE_ALREADY_EXISTS.contains(sql.getErrorCode());
     }
 
     /** Called by repositories before touching the tables. */

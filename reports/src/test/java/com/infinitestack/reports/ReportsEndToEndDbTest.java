@@ -100,6 +100,7 @@ class ReportsEndToEndDbTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired CatalogService catalog;
+    @Autowired com.infinitestack.reports.repository.AppSchema appSchema;
     @Autowired ObjectMapper mapper;
     @Autowired com.infinitestack.reports.service.ExecutionService executions;
 
@@ -111,6 +112,15 @@ class ReportsEndToEndDbTest {
     private JsonNode json(MockHttpServletRequestBuilder request, int expectedStatus) throws Exception {
         String body = mvc.perform(request).andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         return body.isEmpty() ? null : mapper.readTree(body);
+    }
+
+    /** The app starts many times over the same tables: preparing them again has to work and keep them. */
+    @Test
+    void startsAgainOverExistingTables() {
+        for (int i = 0; i < 2; i++) {
+            var initializer = new com.infinitestack.reports.repository.SchemaInitializer(jdbc, appSchema);
+            org.junit.jupiter.api.Assertions.assertTrue(initializer.ensureReady(), initializer.lastError());
+        }
     }
 
     /** The CAR Blocks are not in this context: the ready-made is listed as not runnable but can still be copied. */
