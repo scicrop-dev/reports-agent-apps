@@ -183,7 +183,9 @@ public class GisAreas {
         return rows.get(0);
     }
 
+    /** False on Oracle: this SQL is PostGIS only. */
     private boolean tablesExist() {
+        if (queries.isOracle()) return false;
         return Boolean.TRUE.equals(queries.read(TIMEOUT, jdbc -> jdbc.queryForObject(TABLES_SQL, Boolean.class)));
     }
 

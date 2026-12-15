@@ -2,7 +2,6 @@ package com.infinitestack.reports.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -44,16 +43,16 @@ public class ExecutionRepository {
     /** Registers the execution before anything runs, so a crash still leaves a trace. */
     public long start(long reportId, int reportVersion, Map<String, Object> inputs, String startedBy, Long rerunOf) {
         initializer.requireReady();
-        return jdbc.queryForObject("INSERT INTO " + execution()
-                + " (report_id, report_version, status, inputs, started_by, created_at, rerun_of) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?) RETURNING id",
-                Long.class, reportId, reportVersion, ExecutionStatus.VALIDATING.name(), json.write(inputs), startedBy,
-                Timestamp.from(Instant.now()), rerunOf);
+        return AppSchema.insert(jdbc, "INSERT INTO " + execution()
+                + " (report_id, report_version, status, inputs, started_by, created_at, rerun_of) VALUES (?, ?, ?, " + schema.jsonParam() + ", ?, ?, ?)",
+                reportId, reportVersion, ExecutionStatus.VALIDATING.name(), json.write(inputs), startedBy,
+                AppSchema.at(Instant.now()), rerunOf);
     }
 
     /** Executions with sections still being prepared, oldest first. */
     public List<Long> waiting(int limit) {
         initializer.requireReady();
-        return jdbc.queryForList("SELECT id FROM " + execution() + " WHERE status = 'WAITING' ORDER BY created_at LIMIT ?", Long.class, limit);
+        return jdbc.queryForList("SELECT id FROM " + execution() + " WHERE status = 'WAITING' ORDER BY created_at FETCH FIRST ? ROWS ONLY", Long.class, limit);
     }
 
     /** Stops waiting and keeps the result as it is. */
@@ -66,17 +65,17 @@ public class ExecutionRepository {
     public void finish(long id, ExecutionStatus status, Map<String, Map<String, Object>> values,
                        Map<String, String> blockVersions, ExecutionError error, Instant finishedAt, long durationMs,
                        List<BlockRun> blocks) {
-        jdbc.update("UPDATE " + execution() + " SET status = ?, context = ?::jsonb, block_versions = ?::jsonb,"
-                + " error = ?::jsonb, finished_at = ?, duration_ms = ? WHERE id = ?",
+        jdbc.update("UPDATE " + execution() + " SET status = ?, context = " + schema.jsonParam() + ", block_versions = " + schema.jsonParam() + ","
+                + " error = " + schema.jsonParam() + ", finished_at = ?, duration_ms = ? WHERE id = ?",
                 status.name(), json.write(values), json.write(blockVersions), json.write(error),
-                Timestamp.from(finishedAt), durationMs, id);
+                AppSchema.at(finishedAt), durationMs, id);
         jdbc.update("DELETE FROM " + block() + " WHERE execution_id = ?", id);
         for (BlockRun run : blocks) {
             jdbc.update("INSERT INTO " + block() + " (execution_id, position, node_id, block_id, block_version, status,"
-                    + " inputs, outputs, error, started_at, finished_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?)",
+                    + " inputs, outputs, error, started_at, finished_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, " + schema.jsonParam() + ", " + schema.jsonParam() + ", ?, ?, ?, ?)",
                     id, run.position(), run.nodeId(), run.blockId(), run.blockVersion(), run.status().name(),
                     json.write(run.inputs()), json.write(run.outputs()), run.error(),
-                    Timestamp.from(run.startedAt()), Timestamp.from(run.finishedAt()), run.durationMs());
+                    AppSchema.at(run.startedAt()), AppSchema.at(run.finishedAt()), run.durationMs());
         }
     }
 
@@ -90,7 +89,7 @@ public class ExecutionRepository {
     /** Most recent first, without the per-Block detail. */
     public List<Execution> findByReport(long reportId, int limit) {
         initializer.requireReady();
-        return jdbc.query("SELECT * FROM " + execution() + " WHERE report_id = ? ORDER BY created_at DESC LIMIT ?",
+        return jdbc.query("SELECT * FROM " + execution() + " WHERE report_id = ? ORDER BY created_at DESC FETCH FIRST ? ROWS ONLY",
                 (rs, n) -> map(rs, List.of()), reportId, limit);
     }
 
@@ -99,8 +98,8 @@ public class ExecutionRepository {
                 (rs, n) -> new BlockRun(rs.getInt("position"), rs.getString("node_id"), rs.getString("block_id"),
                         rs.getString("block_version"), BlockRun.Status.valueOf(rs.getString("status")),
                         json.read(rs.getString("inputs"), OBJECT), json.read(rs.getString("outputs"), OBJECT),
-                        rs.getString("error"), ReportRepository.instant(rs, "started_at"),
-                        ReportRepository.instant(rs, "finished_at"), rs.getLong("duration_ms")),
+                        rs.getString("error"), AppSchema.instant(rs, "started_at"),
+                        AppSchema.instant(rs, "finished_at"), rs.getLong("duration_ms")),
                 executionId);
     }
 
@@ -112,7 +111,7 @@ public class ExecutionRepository {
                 json.read(rs.getString("inputs"), OBJECT), json.read(rs.getString("context"), VALUES),
                 json.read(rs.getString("block_versions"), VERSIONS),
                 json.read(rs.getString("error"), ExecutionError.class), rs.getString("started_by"),
-                ReportRepository.instant(rs, "created_at"), ReportRepository.instant(rs, "finished_at"), duration, rerunOf, blocks);
+                AppSchema.instant(rs, "created_at"), AppSchema.instant(rs, "finished_at"), duration, rerunOf, blocks);
     }
 
     private static Execution withBlocks(Execution e, List<BlockRun> blocks) {

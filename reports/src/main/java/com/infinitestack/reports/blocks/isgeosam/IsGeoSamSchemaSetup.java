@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 import com.infinitestack.reports.blocks.skillslab.WorkflowRuns;
 import com.infinitestack.reports.catalog.CatalogService;
 import com.infinitestack.reports.catalog.CatalogSnapshot;
+import com.infinitestack.reports.config.DestinationDbProperties;
 import com.infinitestack.reports.engine.block.DataRequirement;
 
 /**
@@ -59,10 +60,14 @@ public class IsGeoSamSchemaSetup {
     private int runsAsked;
     private State last;
     private ScheduledExecutorService scheduler;
+    /** The Block of these tables does not read Oracle: no run is asked for there. */
+    private boolean oracle;
 
     @Autowired
-    public IsGeoSamSchemaSetup(WorkflowRuns runs, CatalogService catalog, IsGeoSamSettings settings) {
+    public IsGeoSamSchemaSetup(WorkflowRuns runs, CatalogService catalog, IsGeoSamSettings settings,
+                               DestinationDbProperties db) {
         this(runs, catalog::snapshot, catalog::refresh, settings, Duration.ofSeconds(5));
+        this.oracle = db.isOracle();
     }
 
     IsGeoSamSchemaSetup(WorkflowRuns runs, Supplier<CatalogSnapshot> catalog, Supplier<CatalogSnapshot> freshCatalog,
@@ -76,6 +81,7 @@ public class IsGeoSamSchemaSetup {
 
     @EventListener(ApplicationReadyEvent.class)
     public void startChecking() {
+        if (oracle) return;
         scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread thread = new Thread(r, "reports-isgeosam-setup");
             thread.setDaemon(true);

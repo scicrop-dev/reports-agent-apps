@@ -18,19 +18,33 @@ public class AgentPanelController {
     @Value("${infinitestack.plugin.assets-path:${infinitestack.plugin.base-path}/assets}")
     private String pluginAssetsPath;
 
+    @Value("${infinitestack.plugin.version:dev}")
+    private String pluginVersion;
+
     @GetMapping({"", "/"})
     public String index(Model model) {
-        model.addAttribute("pluginBasePath", pluginBasePath);
-        model.addAttribute("pluginAssetsPath", pluginAssetsPath);
+        addCommon(model);
         return "isp-index";
     }
 
     @GetMapping("/status")
     public String status(Model model, HttpServletRequest request) {
-        model.addAttribute("pluginBasePath", pluginBasePath);
-        model.addAttribute("pluginAssetsPath", pluginAssetsPath);
+        addCommon(model);
         model.addAttribute("pluginStatus", "healthy");
         model.addAttribute("pluginPath", request.getRequestURI());
         return "isp-status";
+    }
+
+    /** Support ticket review, opened by ISSupport.open() from the IS support kit (back#1157). */
+    @GetMapping("/support")
+    public String support(Model model) {
+        addCommon(model);
+        return "isp-support";
+    }
+
+    private void addCommon(Model model) {
+        model.addAttribute("pluginBasePath", pluginBasePath);
+        model.addAttribute("pluginAssetsPath", pluginAssetsPath);
+        model.addAttribute("pluginVersion", pluginVersion);
     }
 }
