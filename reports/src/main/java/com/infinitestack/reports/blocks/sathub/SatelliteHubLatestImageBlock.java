@@ -88,6 +88,8 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
     static final double MIN_PIXEL_M = 10;
     static final double MIN_MARGIN_M = 100;
     static final int LEGEND_STEPS = 5;
+    static final int HISTOGRAM_WIDTH = 900;
+    static final int HISTOGRAM_HEIGHT = 220;
 
     static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
 
@@ -103,6 +105,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
     private final SceneSearch scenes;
     private final CogReader cogs;
     private final ImageryRenderer renderer = new ImageryRenderer();
+    private final IndexHistogramChart histogram = new IndexHistogramChart();
 
     public SatelliteHubLatestImageBlock(BlockQueries queries, SceneSearch scenes, CogReader cogs) {
         this.queries = queries;
@@ -114,7 +117,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
     public BlockDefinition definition() {
         return new BlockDefinition("sathub-latest-image", "Latest satellite image (Sentinel-2)",
                 "Latest cloud-free Sentinel-2 image of an area as PNGs (true color and index maps), with the index statistics",
-                "1.0.1",
+                "1.1.0",
                 List.of(
                         BlockPort.required("geometry", DataType.GEOMETRY,
                                 "area (GeoJSON Polygon or MultiPolygon, lon/lat SIRGAS 2000); connect car-property-geometry.geometry"),
@@ -124,6 +127,10 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
                         BlockPort.optional("maxAreaCloudPercent", DataType.NUMBER,
                                 "maximum cloud share inside the area, percent; a cloudier scene is skipped for the next older one; default 30"),
                         BlockPort.optional("maxAgeDays", DataType.NUMBER, "how far back to look for scenes, in days; default 120"),
+                        BlockPort.optional("until", DataType.DATE,
+                                "latest acquisition day: the image is the last clear one up to this day, instead of up to today"),
+                        BlockPort.optional("onlyWithUntil", DataType.BOOLEAN,
+                                "true = without 'until', answer found = false at once; for a second node that shows a past image only when a date is given"),
                         BlockPort.optional("sizePx", DataType.NUMBER, "longest side of the images in pixels, 200 to 1600; default 800")),
                 List.of(
                         BlockPort.required("found", DataType.BOOLEAN, "a scene with few enough clouds over the area was found"),
@@ -146,7 +153,8 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
                                 "[minLon, minLat, maxLon, maxLat] in degrees (WGS 84) of the box around the images' four corners"),
                         BlockPort.required("indices", DataType.ARRAY,
                                 "one per index, in the requested order (empty when not found): {slug, name, description, image, mean, min, "
-                                        + "max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, legend [{color, value, label}]}"),
+                                        + "max, stddev, p10, p50, p90, validPixels, validPercent, rangeMin, rangeMax, histogram, legend [{color, value, label}]}; "
+                                        + "histogram is a PNG data URL with the share of the valid pixels per value"),
                         BlockPort.required("candidatesTried", DataType.NUMBER, "scenes whose clouds over the area were checked"),
                         BlockPort.required("skipped", DataType.ARRAY,
                                 "scenes skipped for clouds over the area, newest first: {id, date, areaCloudPercent}")),
@@ -174,6 +182,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
                 List.of(
                         "geometry: connect car-property-geometry.geometry.",
                         "indices: a fixed value such as ndvi,evi,ndmi,ndre (the Sentinel-2 slugs Satellite Hub has enabled) or a report input; Landsat and Sentinel-1 indices (ndvi_landsat, rvi_s1...) are refused, their series come from sathub-index-series.",
+                        "until: a report input of type date, for the image of a past moment (a base date); maxAgeDays then counts back from it.",
                         "Images go straight into the template: <img src=\"{{<node>.trueColor}}\"> and, inside {{#<node>.indices}}, <img src=\"{{image}}\">.",
                         "Test {{#<node>.found}} before showing the image and {{^<node>.found}} to print {{<node>.message}}: no image is not a failure."),
                 List.of(
@@ -200,17 +209,22 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
         int maxAgeDays = (int) Math.max(1, number(inputs.get("maxAgeDays"), DEFAULT_MAX_AGE_DAYS));
         int sizePx = (int) Math.max(MIN_SIZE_PX, Math.min(MAX_SIZE_PX, number(inputs.get("sizePx"), DEFAULT_SIZE_PX)));
 
+        LocalDate until = inputs.get("until") instanceof String s && !s.isBlank() ? LocalDate.parse(s.trim()) : null;
+        if (until == null && Boolean.TRUE.equals(inputs.get("onlyWithUntil"))) return notFound("no date was given", 0, List.of());
+
         List<IndexDefinition> indices = resolveIndices(slugs);
         LocalDate today = LocalDate.now(ZONE);
+        LocalDate last = until == null || until.isAfter(today) ? today : until;
+        String period = last.equals(today) ? "in the last " + maxAgeDays + " days" : "in the " + maxAgeDays + " days up to " + last;
 
         List<SceneItem> found;
         try {
-            found = scenes.search(bbox(polygons), today.minusDays(maxAgeDays), maxCloud, SEARCH_LIMIT);
+            found = scenes.search(bbox(polygons), last.minusDays(maxAgeDays), last.equals(today) ? null : last, maxCloud, SEARCH_LIMIT);
         } catch (IOException e) {
             throw new IOException("could not search Sentinel-2 scenes on Earth Search: " + e.getMessage(), e);
         }
         if (found.isEmpty()) {
-            return notFound("no Sentinel-2 scene with less than " + fmt(maxCloud) + "% clouds in the last " + maxAgeDays + " days", 0, List.of());
+            return notFound("no Sentinel-2 scene with less than " + fmt(maxCloud) + "% clouds " + period, 0, List.of());
         }
 
         List<SceneItem> remaining = new ArrayList<>(found);
@@ -239,7 +253,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
             return image(scene, choice.get().coveragePercent(), areaCloud, grid, area, clear, indices, today, tried, skipped);
         }
         String message = tried == 0
-                ? "no Sentinel-2 scene of the last " + maxAgeDays + " days covers the area"
+                ? "no Sentinel-2 scene " + period + " covers the area"
                 : "the " + tried + " most recent scenes had more than " + fmt(maxAreaCloud) + "% clouds over the area";
         return notFound(message, tried, skipped);
     }
@@ -365,7 +379,8 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
                 "stddev", round(stats.stddev(), 4), "p10", round(stats.p10(), 4), "p50", round(stats.p50(), 4),
                 "p90", round(stats.p90(), 4), "validPixels", stats.validPixels(),
                 "validPercent", round(inside == 0 ? 0 : 100.0 * stats.validPixels() / inside, 1),
-                "rangeMin", min, "rangeMax", max, "legend", ImageryRenderer.legend(palette, min, max, LEGEND_STEPS));
+                "rangeMin", min, "rangeMax", max,
+                "histogram", ImageryRenderer.dataUri(histogram.render(values, valid, min, max, HISTOGRAM_WIDTH, HISTOGRAM_HEIGHT)), "legend", ImageryRenderer.legend(palette, min, max, LEGEND_STEPS));
     }
 
     /** Reads the bands in parallel and turns digital numbers into reflectance (scale only, as Satellite Hub). */

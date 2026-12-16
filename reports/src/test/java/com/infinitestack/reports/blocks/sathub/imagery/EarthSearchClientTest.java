@@ -70,12 +70,14 @@ class EarthSearchClientTest {
         AtomicReference<String> body = new AtomicReference<>();
         String url = serve(body, new AtomicInteger(), 200);
 
-        List<SceneItem> items = new EarthSearchClient(url).search(BBOX, LocalDate.of(2026, 6, 1), 40, 3);
+        List<SceneItem> items = new EarthSearchClient(url).search(BBOX, LocalDate.of(2026, 6, 1), null, 40, 3);
 
         JsonNode sent = new ObjectMapper().readTree(body.get());
         assertEquals("sentinel-2-l2a", sent.path("collections").path(0).asText());
         assertEquals(-70.30, sent.path("bbox").path(0).asDouble(), 0);
         assertEquals("2026-06-01T00:00:00Z/..", sent.path("datetime").asText());
+        assertTrue(EarthSearchClient.requestBody(BBOX, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 7, 1), 40, 3)
+                .contains("\"2026-06-01T00:00:00Z/2026-07-01T23:59:59Z\""), "closed period");
         assertEquals(3, sent.path("limit").asInt());
         assertEquals("properties.datetime", sent.path("sortby").path(0).path("field").asText());
         assertEquals("desc", sent.path("sortby").path(0).path("direction").asText());
@@ -116,7 +118,7 @@ class EarthSearchClientTest {
     void retriesOnceOn5xx() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         String url = serve(new AtomicReference<>(), calls, 502, 200);
-        assertEquals(3, new EarthSearchClient(url).search(BBOX, null, 40, 3).size());
+        assertEquals(3, new EarthSearchClient(url).search(BBOX, null, null, 40, 3).size());
         assertEquals(2, calls.get());
     }
 
@@ -124,14 +126,14 @@ class EarthSearchClientTest {
     void failsWithAReadableMessage() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         String url = serve(new AtomicReference<>(), calls, 503);
-        IOException e = assertThrows(IOException.class, () -> new EarthSearchClient(url).search(BBOX, null, 40, 3));
+        IOException e = assertThrows(IOException.class, () -> new EarthSearchClient(url).search(BBOX, null, null, 40, 3));
         assertTrue(e.getMessage().contains("answered HTTP 503"), e.getMessage());
         assertEquals(2, calls.get());
 
         AtomicInteger badCalls = new AtomicInteger();
         stop();
         String badUrl = serve(new AtomicReference<>(), badCalls, 400);
-        IOException bad = assertThrows(IOException.class, () -> new EarthSearchClient(badUrl).search(BBOX, null, 40, 3));
+        IOException bad = assertThrows(IOException.class, () -> new EarthSearchClient(badUrl).search(BBOX, null, null, 40, 3));
         assertTrue(bad.getMessage().contains("HTTP 400") && bad.getMessage().contains("oops"), bad.getMessage());
         assertEquals(1, badCalls.get(), "4xx is not retried");
     }
@@ -160,7 +162,7 @@ class EarthSearchClientTest {
     void liveEarthSearch() throws Exception {
         assumeTrue("1".equals(System.getenv("SENTINEL_NETWORK_TEST")), "SENTINEL_NETWORK_TEST not set");
         List<SceneItem> items = new EarthSearchClient(EarthSearchClient.DEFAULT_STAC_URL)
-                .search(BBOX, LocalDate.now().minusDays(60), 40, 5);
+                .search(BBOX, LocalDate.now().minusDays(60), null, 40, 5);
         assertFalse(items.isEmpty());
         for (int i = 1; i < items.size(); i++) {
             assertFalse(items.get(i).datetime().isAfter(items.get(i - 1).datetime()), "newest first");

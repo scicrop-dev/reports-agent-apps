@@ -94,7 +94,7 @@ class SeriesMathTest {
         List<SatelliteHubSeriesData.Point> history = List.of(point("2026-01-01", 0.80), point("2026-01-11", 0.82),
                 point("2026-01-21", 0.78), point("2026-01-31", 0.81), point("2026-02-10", 0.55), point("2026-02-20", 0.79),
                 point("2026-03-02", 0.60));
-        SatelliteHubSeriesData.Window all = new SatelliteHubSeriesData.Window(null, 1L, null, null, 365, 50);
+        SatelliteHubSeriesData.Window all = new SatelliteHubSeriesData.Window(null, 1L, null, null, 365, 50, 0);
         Map<String, Object> out = SatelliteHubIndexAnomalyBlock.analyse(history, all, 0.15, 5);
         List<Map<String, Object>> points = (List<Map<String, Object>>) out.get("points");
         assertEquals(7, points.size());
@@ -112,7 +112,7 @@ class SeriesMathTest {
 
         // A window shows only its images, but the baseline still sees the earlier ones
         SatelliteHubSeriesData.Window feb = new SatelliteHubSeriesData.Window(null, 1L, LocalDate.parse("2026-02-01"),
-                LocalDate.parse("2026-02-28"), 365, 50);
+                LocalDate.parse("2026-02-28"), 365, 50, 0);
         Map<String, Object> window = SatelliteHubIndexAnomalyBlock.analyse(history, feb, 0.15, 5);
         assertEquals(2, window.get("count"));
         assertEquals("normal", window.get("latestStatus"));
@@ -135,7 +135,7 @@ class SeriesMathTest {
         }
         history.set(history.size() - 1, point("2026-05-10", 0.4));
         Map<String, Object> out = SatelliteHubIndexAnomalyBlock.analyse(history,
-                new SatelliteHubSeriesData.Window(null, 1L, null, null, 120, 50), 0.15, 5);
+                new SatelliteHubSeriesData.Window(null, 1L, null, null, 120, 50, 0), 0.15, 5);
         assertEquals(true, out.get("hasSeasonalBaseline"));
         Map<String, Object> seasonal = (Map<String, Object>) out.get("seasonalBaseline");
         assertEquals(5, seasonal.get("month"));

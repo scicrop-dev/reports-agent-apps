@@ -10,7 +10,8 @@ public interface SceneSearch {
     /**
      * @param bboxLonLat {minLon, minLat, maxLon, maxLat}
      * @param since      only scenes acquired on or after this date
+     * @param until      only scenes acquired on or before this date (UTC); null = up to now
      * @param maxCloud   scene cloud cover, percent (eo:cloud_cover)
      */
-    List<SceneItem> search(double[] bboxLonLat, LocalDate since, double maxCloud, int limit) throws IOException;
+    List<SceneItem> search(double[] bboxLonLat, LocalDate since, LocalDate until, double maxCloud, int limit) throws IOException;
 }

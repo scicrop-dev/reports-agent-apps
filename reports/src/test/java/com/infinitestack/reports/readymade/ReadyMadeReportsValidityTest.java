@@ -161,10 +161,40 @@ class ReadyMadeReportsValidityTest {
         assertTrue(reconciliation(false, false, false, true).contains("Informe o código do CAR"), "nothing given");
     }
 
+    /** Without the script, the land use report says it was not analysed, never that nothing changed. */
+    @Test
+    void landUseSaysWhenItWasNotAnalysed() throws Exception {
+        String full = render("land-use-history", false, true, false, true);
+        assertTrue(full.contains("Quadro de uso do solo") && full.contains("Mudanças a verificar"), full);
+        assertTrue(full.contains("MapBiomas: base não consultada"), full);
+        assertFalse(full.contains("Uso do solo não analisado"), full);
+
+        String noScript = render("land-use-history", false, true, false, false);
+        assertTrue(noScript.contains("Uso do solo não analisado"), noScript);
+        assertFalse(noScript.contains("Nenhuma mudança"), noScript);
+    }
+
+    /** A farm that is not registered in Satellite Hub gets a notice, not an empty chart. */
+    @Test
+    void landUseShowsTheEvolutionOnlyOfRegisteredAreas() throws Exception {
+        String registered = render("land-use-history", false, true, false, true);
+        assertTrue(registered.contains("Evolução do NDVI") && registered.contains("Fazenda Exemplo"), registered);
+        assertTrue(registered.contains("Histograma do NDVI"), registered);
+        assertFalse(registered.contains("não está cadastrada") || registered.contains("Imagem da data-base"), registered);
+
+        String missing = render("land-use-history", true, true, false, true);
+        assertTrue(missing.contains("não está cadastrada no Satellite Hub"), missing);
+        assertFalse(missing.contains("Evolução do NDVI") || missing.contains("não responderam"), missing);
+    }
+
     private String reconciliation(boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
+        return render("car-perimeter-reconciliation", bare, withCar, withPolygon, withScript);
+    }
+
+    private String render(String id, boolean bare, boolean withCar, boolean withPolygon, boolean withScript) throws Exception {
         List<ReportBlock> blocks = new ArrayList<>(CarBlockContractStubs.all(bare));
         blocks.addAll(GeoBlockContractStubs.all(bare));
-        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals("car-perimeter-reconciliation")).findFirst().orElseThrow();
+        ReadyMadeReport report = catalog.all().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
         Map<String, Object> values = new HashMap<>();
         for (InputDefinition input : report.inputs()) {
             boolean filled = switch (input.name()) {

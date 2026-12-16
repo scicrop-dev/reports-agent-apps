@@ -196,6 +196,12 @@ class SatelliteHubSyntheticDbTest {
         assertEquals(2, ndvi.get("areaCount"));
         assertEquals(37, ndvi.get("count"), "the cloudy image and area 3 are left out");
 
+        // A box over all of area 1 and a strip of area 2: the neighbour is left out only when asked
+        Map<String, Object> strip = Map.of("type", "Polygon", "coordinates", List.of(List.of(List.of(-52.21, -12.71), List.of(-52.145, -12.71),
+                List.of(-52.145, -12.64), List.of(-52.21, -12.64), List.of(-52.21, -12.71))));
+        assertEquals(2, run(block, inputs("geometry", strip)).get("areaCount"));
+        assertEquals(1, run(block, inputs("geometry", strip, "minInsidePercent", 50)).get("areaCount"));
+
         Map<String, Object> landsat = run(block, inputs("geometry", box(), "index", "ndvi_landsat", "from", START.toString()));
         assertEquals(false, landsat.get("indexEnabled"));
         assertEquals(false, ((Map<String, Object>) cast(landsat.get("index"))).get("enabled"));

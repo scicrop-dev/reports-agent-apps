@@ -44,6 +44,7 @@ class SatelliteHubLatestImageBlockTest {
     static final Map<String, Object> FOOTPRINT = polygon(-70.5, -8.5, -69.5, -7.5);
     static final int EPSG = 32719;
 
+    java.time.LocalDate searched;
     final List<String> reads = Collections.synchronizedList(new ArrayList<>());
 
     @Test
@@ -95,6 +96,7 @@ class SatelliteHubLatestImageBlockTest {
         assertEquals(0.0, ndvi.get("rangeMin"));
         assertEquals(1.0, ndvi.get("rangeMax"));
         assertEquals(5, ((List<?>) ndvi.get("legend")).size());
+        assertTrue(((String) ndvi.get("histogram")).startsWith("data:image/png;base64,"));
         assertTrue(((String) ndvi.get("image")).startsWith("data:image/png;base64,"));
         assertEquals(-1.0, ((Map<?, ?>) indices.get(2)).get("rangeMin"));
 
@@ -125,6 +127,37 @@ class SatelliteHubLatestImageBlockTest {
     }
 
     @Test
+    void looksForTheImageUpToAPastDate() throws Exception {
+        Map<String, Object> inputs = inputs("ndvi");
+        inputs.put("until", "2024-06-30");
+        assertEquals("no Sentinel-2 scene with less than 40% clouds in the 120 days up to 2024-06-30",
+                run(block(List.of()), inputs).get("message"));
+        assertEquals(java.time.LocalDate.of(2024, 6, 30), searched);
+
+        inputs.put("until", "2999-01-01");
+        run(block(List.of()), inputs);
+        assertNull(searched, "a future date is today");
+    }
+
+    @Test
+    void onlyWithUntilDoesNotSearchWithoutADate() throws Exception {
+        Map<String, Object> inputs = inputs("ndvi");
+        inputs.put("onlyWithUntil", true);
+        Map<String, Object> out = run(block(List.of(scene("S2A", Instant.now(), "clear"))), inputs);
+        assertEquals(false, out.get("found"));
+        assertTrue(reads.isEmpty());
+    }
+
+    @Test
+    void histogramCountsTheValidPixelsAndPutsTheRestInTheEnds() {
+        double[] s = IndexHistogramChart.shares(new float[] {-0.3f, 0.5f, 0.51f, 1f, 0.9f, Float.NaN},
+                new boolean[] {true, true, true, true, false, true}, 0, 1);
+        assertEquals(25, s[0], 1e-9);
+        assertEquals(50, s[20], 1e-9);
+        assertEquals(25, s[IndexHistogramChart.BINS - 1], 1e-9);
+    }
+
+    @Test
     void failsOnAnUnknownOrDisabledIndexListingTheAvailableOnes() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> block(List.of()).execute(inputs("ndvi,nbr"), null));
@@ -148,7 +181,8 @@ class SatelliteHubLatestImageBlockTest {
     // ---- fixtures
 
     SatelliteHubLatestImageBlock block(List<SceneItem> scenes) {
-        SceneSearch search = (bbox, since, maxCloud, limit) -> {
+        SceneSearch search = (bbox, since, until, maxCloud, limit) -> {
+            searched = until;
             assertTrue(bbox[0] < bbox[2] && bbox[1] < bbox[3]);
             return scenes;
         };
