@@ -8,8 +8,8 @@
   <h1>{{#inputs.farmName}}{{inputs.farmName}}{{/inputs.farmName}}{{^inputs.farmName}}Uso do solo e histórico{{/inputs.farmName}}</h1>
   <p class="cover-sub">{{#property.codImovel}}{{property.municipality}} / {{property.uf}}{{/property.codImovel}}{{^property.codImovel}}ponto de referência {{area.centroidLat}}, {{area.centroidLon}}{{/property.codImovel}}</p>
   <table class="meta">
-    <tr><th>Área analisada</th><td>{{#area.isCar}}imóvel do CAR <span class="code">{{area.codImovel}}</span>{{/area.isCar}}{{^area.isCar}}{{#area.isGis}}dado GIS <strong>{{area.gisDatasetName}}</strong>{{/area.isGis}}{{^area.isGis}}perímetro do cliente, informado na geração{{/area.isGis}}{{/area.isCar}}, {{area.areaHa}} ha</td></tr>
-    <tr><th>Data-base da avaliação</th><td>{{#inputs.baseDate}}{{inputs.baseDate}}{{/inputs.baseDate}}{{^inputs.baseDate}}não informada{{/inputs.baseDate}}</td></tr>
+    <tr><th>Área analisada</th><td>{{#area.isCar}}imóvel do CAR <span class="code">{{area.codImovel}}</span>{{/area.isCar}}{{^area.isCar}}{{#area.isGis}}dado GIS <strong>{{area.gisDatasetName}}</strong>{{/area.isGis}}{{^area.isGis}}perímetro do cliente, informado na geração{{/area.isGis}}{{/area.isCar}}, {{#report.number}}{{area.areaHa}}{{/report.number}} ha</td></tr>
+    <tr><th>Data-base da avaliação</th><td>{{#inputs.baseDate}}{{#report.date}}{{inputs.baseDate}}{{/report.date}}{{/inputs.baseDate}}{{^inputs.baseDate}}não informada{{/inputs.baseDate}}</td></tr>
     <tr><th>Emitido em</th><td>{{report.generatedAt}}</td></tr>
     <tr><th>Execução</th><td>{{#report.executionId}}nº {{report.executionId}} (versão {{report.version}} do relatório){{/report.executionId}}{{^report.executionId}}Prévia, não registrada no histórico{{/report.executionId}}</td></tr>
   </table>
@@ -25,7 +25,7 @@
   <table class="grid">
     <thead><tr><th>Classe</th><th class="r">Informado (ha)</th><th class="r">Sentinel {{landUse.result.year}} (ha)</th><th class="r">Informado menos Sentinel (ha)</th><th class="r">CAR declarado (ha)</th></tr></thead>
     <tbody>
-      {{#landUse.result.rows}}<tr><td>{{#total}}<strong>{{label}}</strong>{{/total}}{{^total}}{{label}}{{/total}}</td><td class="r">{{#hasInformed}}{{informedHa}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{sentinelHa}}</td><td class="r">{{#hasInformed}}{{differenceHa}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{#hasCar}}{{carHa}}{{/hasCar}}{{^hasCar}}-{{/hasCar}}</td></tr>
+      {{#landUse.result.rows}}<tr><td>{{#total}}<strong>{{label}}</strong>{{/total}}{{^total}}{{label}}{{/total}}</td><td class="r">{{#hasInformed}}{{#report.number}}{{informedHa}}{{/report.number}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{#report.number}}{{sentinelHa}}{{/report.number}}</td><td class="r">{{#hasInformed}}{{#report.number}}{{differenceHa}}{{/report.number}}{{/hasInformed}}{{^hasInformed}}-{{/hasInformed}}</td><td class="r">{{#hasCar}}{{#report.number}}{{carHa}}{{/report.number}}{{/hasCar}}{{^hasCar}}-{{/hasCar}}</td></tr>
       {{/landUse.result.rows}}
     </tbody>
   </table>
@@ -47,7 +47,7 @@
   </div>
   <table class="grid">
     <thead><tr><th>Área (ha)</th>{{#landUse.result.legend}}<th class="r">{{label}}</th>{{/landUse.result.legend}}</tr></thead>
-    <tbody>{{#landUse.result.years}}<tr><td>{{year}}</td>{{#groups}}<td class="r">{{areaHa}}</td>{{/groups}}</tr>{{/landUse.result.years}}</tbody>
+    <tbody>{{#landUse.result.years}}<tr><td>{{year}}</td>{{#groups}}<td class="r">{{#report.number}}{{areaHa}}{{/report.number}}</td>{{/groups}}</tr>{{/landUse.result.years}}</tbody>
   </table>
   <div class="map-block">
     <table style="width: 100%;"><tr>
@@ -60,11 +60,11 @@
   {{#landUse.result.hasChanges}}
   <table class="grid">
     <thead><tr><th>Em {{landUse.result.firstYear}}</th><th>Em {{landUse.result.lastYear}}</th><th class="r">Área (ha)</th><th class="r">% da área</th></tr></thead>
-    <tbody>{{#landUse.result.changes}}<tr><td>{{from}}</td><td>{{to}}</td><td class="r">{{areaHa}}</td><td class="r">{{percent}}</td></tr>{{/landUse.result.changes}}</tbody>
+    <tbody>{{#landUse.result.changes}}<tr><td>{{from}}</td><td>{{to}}</td><td class="r">{{#report.number}}{{areaHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{percent}}{{/report.number}}</td></tr>{{/landUse.result.changes}}</tbody>
   </table>
   {{/landUse.result.hasChanges}}
-  {{^landUse.result.hasChanges}}<p>Nenhuma mudança a partir de {{landUse.result.minChangeHa}} ha entre os dois anos, neste mapa.</p>{{/landUse.result.hasChanges}}
-  <p class="note">São listadas até 10 mudanças, a partir de {{landUse.result.minChangeHa}} ha somados. Mudanças pequenas podem ser erro de classificação. Uma mudança de vegetação arbórea para outro uso não prova desmatamento irregular: confirme na imagem, com o cliente e na vistoria.</p>
+  {{^landUse.result.hasChanges}}<p>Nenhuma mudança a partir de {{#report.number}}{{landUse.result.minChangeHa}}{{/report.number}} ha entre os dois anos, neste mapa.</p>{{/landUse.result.hasChanges}}
+  <p class="note">São listadas até 10 mudanças, a partir de {{#report.number}}{{landUse.result.minChangeHa}}{{/report.number}} ha somados. Mudanças pequenas podem ser erro de classificação. Uma mudança de vegetação arbórea para outro uso não prova desmatamento irregular: confirme na imagem, com o cliente e na vistoria.</p>
 </div>
 {{/landUse.hasResult}}
 
@@ -75,19 +75,19 @@
   {{#ndvi.latestDate}}
   <h3>NDVI - vigor da vegetação</h3>
   <img class="chart" src="{{ndvi.chart}}" alt="Evolução do NDVI">
-  <p class="note">{{ndvi.count}} imagem(ns). Média do período {{ndvi.periodMean}}, entre {{ndvi.periodMin}} e {{ndvi.periodMax}}. Na última, de {{ndvi.latestDate}}: {{ndvi.latestMean}}.</p>
+  <p class="note">{{ndvi.count}} imagem(ns). Média do período {{#report.number}}{{ndvi.periodMean}}{{/report.number}}, entre {{#report.number}}{{ndvi.periodMin}}{{/report.number}} e {{#report.number}}{{ndvi.periodMax}}{{/report.number}}. Na última, de {{#report.date}}{{ndvi.latestDate}}{{/report.date}}: {{#report.number}}{{ndvi.latestMean}}{{/report.number}}.</p>
   {{/ndvi.latestDate}}
   {{#ndmi.latestDate}}
   <h3>NDMI - umidade da vegetação</h3>
   <img class="chart" src="{{ndmi.chart}}" alt="Evolução do NDMI">
-  <p class="note">{{ndmi.count}} imagem(ns). Média do período {{ndmi.periodMean}}, entre {{ndmi.periodMin}} e {{ndmi.periodMax}}. Na última, de {{ndmi.latestDate}}: {{ndmi.latestMean}}.</p>
+  <p class="note">{{ndmi.count}} imagem(ns). Média do período {{#report.number}}{{ndmi.periodMean}}{{/report.number}}, entre {{#report.number}}{{ndmi.periodMin}}{{/report.number}} e {{#report.number}}{{ndmi.periodMax}}{{/report.number}}. Na última, de {{#report.date}}{{ndmi.latestDate}}{{/report.date}}: {{#report.number}}{{ndmi.latestMean}}{{/report.number}}.</p>
   {{/ndmi.latestDate}}
   {{#ndvi.areas}}{{#-first}}
   <table class="grid">
     <thead><tr><th>Área cadastrada no Satellite Hub</th><th class="r">Área (ha)</th><th class="r">Dentro da área analisada (ha)</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td>{{#farmName}}{{farmName}}{{/farmName}}{{^farmName}}id {{id}}{{/farmName}}{{#blockName}} / {{blockName}}{{/blockName}}{{#parcelName}} / {{parcelName}}{{/parcelName}}</td><td class="r">{{areaHa}}</td><td class="r">{{insideHa}}</td></tr>
+      <tr><td>{{#farmName}}{{farmName}}{{/farmName}}{{^farmName}}id {{id}}{{/farmName}}{{#blockName}} / {{blockName}}{{/blockName}}{{#parcelName}} / {{parcelName}}{{/parcelName}}</td><td class="r">{{#report.number}}{{areaHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{insideHa}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>
@@ -103,13 +103,13 @@
   <h2><span class="num">4</span> Imagem mais recente e índices de vegetação</h2>
   {{#image.found}}
   <table class="kv">
-    <tr><th>Data da imagem</th><td><strong>{{image.acquiredDate}}</strong> (há {{image.daysAgo}} dia(s)), {{image.scene.platform}}</td></tr>
-    <tr><th>Nuvem sobre a área</th><td>{{image.areaCloudPercent}}%; {{image.coveragePercent}}% da área dentro da cena</td></tr>
-    <tr><th>Resolução</th><td>{{image.pixelSizeM}} m por pixel</td></tr>
+    <tr><th>Data da imagem</th><td><strong>{{#report.date}}{{image.acquiredDate}}{{/report.date}}</strong> (há {{image.daysAgo}} dia(s)), {{image.scene.platform}}</td></tr>
+    <tr><th>Nuvem sobre a área</th><td>{{#report.number}}{{image.areaCloudPercent}}{{/report.number}}%; {{#report.number}}{{image.coveragePercent}}{{/report.number}}% da área dentro da cena</td></tr>
+    <tr><th>Resolução</th><td>{{#report.number}}{{image.pixelSizeM}}{{/report.number}} m por pixel</td></tr>
   </table>
   <div class="map-block">
     <img class="map index-map" src="{{image.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
-    <div class="legend">Sentinel-2 em cor verdadeira, {{image.acquiredDate}}</div>
+    <div class="legend">Sentinel-2 em cor verdadeira, {{#report.date}}{{image.acquiredDate}}{{/report.date}}</div>
   </div>
   {{#image.indices}}
   <div class="map-block">
@@ -119,7 +119,7 @@
       <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
       <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
     </table></div>
-    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <p class="note">Média {{#report.number}}{{mean}}{{/report.number}}; mediana {{#report.number}}{{p50}}{{/report.number}}; 80% da área entre {{#report.number}}{{p10}}{{/report.number}} e {{#report.number}}{{p90}}{{/report.number}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
     <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
   </div>
   {{/image.indices}}
@@ -133,13 +133,13 @@
   <h2><span class="num">5</span> Imagem da data-base</h2>
   {{#baseImage.found}}
   <table class="kv">
-    <tr><th>Data da imagem</th><td><strong>{{baseImage.acquiredDate}}</strong>, {{baseImage.scene.platform}}</td></tr>
-    <tr><th>Nuvem sobre a área</th><td>{{baseImage.areaCloudPercent}}%; {{baseImage.coveragePercent}}% da área dentro da cena</td></tr>
-    <tr><th>Resolução</th><td>{{baseImage.pixelSizeM}} m por pixel</td></tr>
+    <tr><th>Data da imagem</th><td><strong>{{#report.date}}{{baseImage.acquiredDate}}{{/report.date}}</strong>, {{baseImage.scene.platform}}</td></tr>
+    <tr><th>Nuvem sobre a área</th><td>{{#report.number}}{{baseImage.areaCloudPercent}}{{/report.number}}%; {{#report.number}}{{baseImage.coveragePercent}}{{/report.number}}% da área dentro da cena</td></tr>
+    <tr><th>Resolução</th><td>{{#report.number}}{{baseImage.pixelSizeM}}{{/report.number}} m por pixel</td></tr>
   </table>
   <div class="map-block">
     <img class="map index-map" src="{{baseImage.trueColor}}" alt="Imagem em cor verdadeira" style="width: 68mm;">
-    <div class="legend">Sentinel-2 em cor verdadeira, {{baseImage.acquiredDate}}</div>
+    <div class="legend">Sentinel-2 em cor verdadeira, {{#report.date}}{{baseImage.acquiredDate}}{{/report.date}}</div>
   </div>
   {{#baseImage.indices}}
   <div class="map-block">
@@ -149,11 +149,11 @@
       <tr>{{#legend}}<td class="legend-cell" style="background-color: {{color}};"></td>{{/legend}}</tr>
       <tr>{{#legend}}<td class="legend-label">{{label}}</td>{{/legend}}</tr>
     </table></div>
-    <p class="note">Média {{mean}}; mediana {{p50}}; 80% da área entre {{p10}} e {{p90}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
+    <p class="note">Média {{#report.number}}{{mean}}{{/report.number}}; mediana {{#report.number}}{{p50}}{{/report.number}}; 80% da área entre {{#report.number}}{{p10}}{{/report.number}} e {{#report.number}}{{p90}}{{/report.number}}. Histograma: % da área sem nuvem em cada faixa de valor.</p>
     <img class="chart" src="{{histogram}}" alt="Histograma do {{name}}">
   </div>
   {{/baseImage.indices}}
-  <p class="note">É a última imagem com poucas nuvens até a data-base ({{inputs.baseDate}}), procurada nos 120 dias anteriores. Os histogramas têm a mesma escala dos da seção 4: dá para comparar as duas datas, lembrando que a época do ano também muda os índices.</p>
+  <p class="note">É a última imagem com poucas nuvens até a data-base ({{#report.date}}{{inputs.baseDate}}{{/report.date}}), procurada nos 120 dias anteriores. Os histogramas têm a mesma escala dos da seção 4: dá para comparar as duas datas, lembrando que a época do ano também muda os índices.</p>
   {{/baseImage.found}}
   {{^baseImage.found}}<p class="alert">Nenhuma imagem Sentinel-2 utilizável nesta execução.{{#baseImage.message}} Detalhe: {{baseImage.message}}.{{/baseImage.message}}{{^baseImage.message}} A busca de imagens não respondeu.{{/baseImage.message}}</p>{{/baseImage.found}}
 </div>

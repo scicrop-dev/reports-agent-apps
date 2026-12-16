@@ -1,6 +1,6 @@
 {
   "id": "car-perimeter-reconciliation",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Conciliação de perímetros (CAR x arquivo do cliente)",
   "description": "A partir do código do CAR, do perímetro enviado pelo cliente (polígono ou dado GIS) ou dos dois, compara o limite do CAR com o do cliente: mapa com os dois limites, quadro de áreas, trechos divergentes numerados com área e coordenada, e os imóveis do CAR dentro do perímetro do cliente.",
   "category": "Avaliação de imóveis",

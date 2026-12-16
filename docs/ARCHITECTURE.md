@@ -823,7 +823,7 @@ A arquitetura deve permitir essa evolução sem alterar o modelo conceitual.
 
 **O que já existe:** a execução continua síncrona, mas um Block pode dizer que o dado dele ainda está sendo
 preparado por outro app (`ReportBlock.pending`). A execução é gravada como `WAITING`, com resultado parcial já
-legível, e `WaitingExecutions` a retoma a cada minuto: `FlowExecutor.resume` roda de novo só os Blocks pendentes e
+legível na tela (o PDF e as evidências só saem quando ela termina), e `WaitingExecutions` a retoma a cada minuto: `FlowExecutor.resume` roda de novo só os Blocks pendentes e
 os ligados a eles, e mantém o resto. Depois de 26 horas ela termina com o que houver. Uma prévia nunca espera.
 O primeiro uso é o `sathub-area-request` ([INTEGRATIONS.md](INTEGRATIONS.md) §1.3).
 
@@ -1323,12 +1323,33 @@ POST /reports/{id}/execute                 roda e grava
 GET  /reports/{id}/executions
 GET  /executions/{id}
 GET  /executions/{id}/result?format=html|pdf
+GET  /executions/{id}/evidence             ZIP de evidências para o laudo (§47.3.1)
 POST /executions/{id}/rerun
 GET  /blocks   GET /blocks/{id}   POST DELETE /blocks/{id}/release   POST /catalog/refresh
 GET  /ready-made                           relatórios prontos + uso de cada Block para quem chama
 GET  /ready-made/{id}                      { summary, content } (Flow, template, página)
 POST /ready-made/{id}/instantiate          body {name?, description?} → 201 Report do chamador, v1 DRAFT
 ```
+
+## 47.3.1 Evidências para o laudo
+
+`GET /executions/{id}/evidence` (botão **Evidence** no histórico) devolve um ZIP por execução, ou seja, por
+imóvel, montado por `service/EvidenceExport` a partir do que a execução gravou. Nada roda de novo e nenhum
+relatório precisa declarar nada:
+
+| No ZIP | O que é |
+|---|---|
+| `<relatorio>-<id>.pdf` | o resultado, como em `result?format=pdf` |
+| `imagens/<nó>-<saída>.png` | cada saída `data:image/...` (mapas, gráficos, imagens de satélite), inclusive dentro de tabelas e de saídas objeto (ex.: o `result` de um script do Skills Lab vira `imagens/<nó>-result-<campo>.png`) |
+| `tabelas/<nó>-<saída>.csv` | cada saída que é lista de objetos; objeto aninhado vira `campo.sub`; colunas **Fonte** e **Data da consulta** em toda linha |
+| `camadas/<nó>-<saída>.geojson` | cada saída `geometry` ou GeoJSON, como Feature com `fonte` e `dataDaConsulta` nas propriedades |
+| `indice.csv` | um arquivo por linha: tipo, nó e saída, Block, fonte, data da imagem ou camada (as saídas `date` do nó), data da consulta (início do nó) e resolução (`pixelSizeM`) |
+
+- CSV no padrão do Excel em português: UTF-8 com BOM, `;` e vírgula decimal; booleano como "sim"/"não".
+- A fonte é a `BlockDocs.source` do Block. Saídas `legend` e `*Legend` ficam de fora (só dizem como o mapa foi desenhado).
+  O mesmo conteúdo passado de um nó a outro é gravado uma vez.
+- Só para `COMPLETED`. Uma execução `WAITING` pode ser lida na tela, mas o PDF e o ZIP de evidências
+  respondem 409 até ela terminar, e os botões ficam desativados no histórico.
 
 ## 47.4 Catálogo e liberação de Blocks
 
@@ -1352,7 +1373,8 @@ POST /ready-made/{id}/instantiate          body {name?, description?} → 201 Re
   preview), `generatedAt` (dd/MM/yyyy HH:mm, America/Sao_Paulo) e `generatedAtIso`. Num resultado
   renderizado de novo, a data é a da execução, não a da nova renderização. A seção
   `{{#report.number}}{{x.area}}{{/report.number}}` escreve o número de dentro em pt-BR (`1.983,76`:
-  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. É opcional,
+  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. Do mesmo jeito,
+  `{{#report.date}}...{{/report.date}}` escreve uma data ISO como `01/06/2024`. É opcional,
   por campo: ano, código IBGE, coordenada e valores usados em `style` continuam crus.
 
 ## 47.5 Onde a implementação difere do desenho

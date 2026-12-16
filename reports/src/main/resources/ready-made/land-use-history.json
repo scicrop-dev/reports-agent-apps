@@ -1,6 +1,6 @@
 {
   "id": "land-use-history",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "Uso do solo e histórico (informado x Sentinel x CAR)",
   "description": "Uso do solo de um imóvel do CAR, de um arquivo do cliente ou de um dado GIS: o que o cliente informou, o que o mapa anual do Sentinel-2 mostra e o que o CAR declara. Traz a evolução de 2017 até o ano mais recente do mapa, as mudanças a verificar, a evolução dos índices de vegetação, processada pelo Satellite Hub (na primeira vez, essa seção fica em processamento e o relatório se completa sozinho), e a imagem de satélite mais recente e a da data-base, com mapa e histograma dos índices.",
   "category": "Monitoramento",

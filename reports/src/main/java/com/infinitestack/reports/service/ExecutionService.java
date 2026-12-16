@@ -193,10 +193,31 @@ public class ExecutionService {
         }
     }
 
-    /** PDF of a stored execution, generated on demand from its context (ROADMAP D7: not stored). */
+    /**
+     * PDF of a stored execution, generated on demand from its context (ROADMAP D7: not stored). Only
+     * once it completed: a WAITING execution can be read on screen, but nothing partial is downloaded.
+     */
     public byte[] resultPdf(long executionId) {
+        requireCompleted(get(executionId));
         return toPdf(resultHtml(executionId));
     }
+
+    private static void requireCompleted(Execution execution) {
+        if (execution.status() == ExecutionStatus.WAITING) {
+            throw ApiException.conflict("Execution " + execution.id()
+                    + " is still being processed: the PDF and the evidence are available once it completes");
+        }
+    }
+
+    /** The evidence of a stored execution for a technical report: see {@link EvidenceExport}. */
+    public Evidence evidence(long executionId) {
+        byte[] pdf = resultPdf(executionId);
+        Execution execution = get(executionId);
+        String name = reports.get(execution.reportId()).name();
+        return new Evidence(EvidenceExport.fileName(name, executionId), EvidenceExport.zip(name, execution, registry::find, pdf));
+    }
+
+    public record Evidence(String fileName, byte[] zip) {}
 
     /** PDF of a preview: runs like {@link #preview} and stores nothing. */
     public byte[] previewPdf(long reportId, Integer versionNumber, Map<String, Object> rawInputs, CurrentUser user) {

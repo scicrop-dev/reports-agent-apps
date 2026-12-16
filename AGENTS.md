@@ -55,6 +55,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   pool somente leitura, e `docs()` com a documentação que o editor mostra).
   Os Blocks de `src/test/.../support/TestBlocks` são só de teste e não entram no `.ispz`.
 - Integrações com outros apps (Satellite Hub, scripts Python do Skills Lab): [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+- **Evidências para o laudo:** `GET /executions/{id}/evidence` monta um ZIP com o PDF, as imagens, as tabelas em
+  CSV e as geometrias em GeoJSON, com fonte e datas (`service/EvidenceExport`, ARCHITECTURE.md §47.3.1). Saída nova
+  de Block entra sozinha; dê uma `BlockDocs.source` clara, porque é ela que vai para o índice.
 - **Execução que espera (`WAITING`):** um Block cujo dado é preparado por outro app implementa `pending(outputs)`;
   `service/WaitingExecutions` retoma a execução a cada `reports.waiting.poll-ms` (`REPORTS_WAITING_POLL_MS`, 60 s).
   Hoje só o `sathub-area-request`, que chama o Satellite Hub pela porta plugin-a-plugin (INTEGRATIONS.md §1.3).

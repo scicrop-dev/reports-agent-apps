@@ -24,7 +24,7 @@
   <h2><span class="num">1</span> Localização</h2>
   <table class="kv">
     <tr><th>Coordenada de referência (dentro do imóvel)</th><td>{{#property.codImovel}}latitude {{car.centroidLat}}, longitude {{car.centroidLon}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}latitude {{compare.result.car.lat}}, longitude {{compare.result.car.lon}}{{/compare.hasResult}}{{^compare.hasResult}}{{#client.source}}latitude {{client.centroidLat}}, longitude {{client.centroidLon}}{{/client.source}}{{/compare.hasResult}}{{/property.codImovel}}</td></tr>
-    <tr><th>Municípios</th><td>{{#municipalities.municipalities}}{{name}}/{{uf}} ({{percentOfArea}}%)<br>{{/municipalities.municipalities}}{{^municipalities.municipalities}}{{#property.codImovel}}{{property.municipality}}/{{property.uf}}, conforme o CAR{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.municipality}}/{{compare.result.car.uf}}, conforme o CAR{{/compare.hasResult}}{{^compare.hasResult}}não consultado{{/compare.hasResult}}{{/property.codImovel}}{{/municipalities.municipalities}}</td></tr>
+    <tr><th>Municípios</th><td>{{#municipalities.municipalities}}{{name}}/{{uf}} ({{#report.number}}{{percentOfArea}}{{/report.number}}%)<br>{{/municipalities.municipalities}}{{^municipalities.municipalities}}{{#property.codImovel}}{{property.municipality}}/{{property.uf}}, conforme o CAR{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.municipality}}/{{compare.result.car.uf}}, conforme o CAR{{/compare.hasResult}}{{^compare.hasResult}}não consultado{{/compare.hasResult}}{{/property.codImovel}}{{/municipalities.municipalities}}</td></tr>
     <tr><th>Situação no CAR</th><td>{{#property.codImovel}}{{property.statusLabel}}{{#property.condition}} ({{property.condition}}){{/property.condition}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}{{compare.result.car.statusLabel}}{{#compare.result.car.condition}} ({{compare.result.car.condition}}){{/compare.result.car.condition}}{{/compare.hasResult}}{{^compare.hasResult}}-{{/compare.hasResult}}{{/property.codImovel}}</td></tr>
     <tr><th>Versão do limite no CAR</th><td>{{#property.codImovel}}vigente desde {{property.versionSince}}{{/property.codImovel}}{{^property.codImovel}}{{#compare.hasResult}}vigente desde {{compare.result.car.versionSince}}{{/compare.hasResult}}{{^compare.hasResult}}-{{/compare.hasResult}}{{/property.codImovel}}{{#carRef.latestPublishedAt}}; base do SICAR publicada até {{carRef.latestPublishedAt}}{{/carRef.latestPublishedAt}}</td></tr>
     <tr><th>Origem do perímetro</th><td>{{#client.source}}fornecido pelo cliente; não confirmado em campo{{/client.source}}{{^client.source}}{{#inputs.gisDataset}}arquivo do cliente não lido; os dados abaixo são só do CAR{{/inputs.gisDataset}}{{^inputs.gisDataset}}{{#inputs.area}}arquivo do cliente não lido; os dados abaixo são só do CAR{{/inputs.area}}{{^inputs.area}}recuperado da base do CAR; não confirmado em campo{{/inputs.area}}{{/inputs.gisDataset}}{{/client.source}}</td></tr>
@@ -61,14 +61,14 @@
     <thead><tr><th>Fonte</th><th class="r">Área (ha)</th><th class="r">Diferença (ha)</th><th class="r">Diferença (%)</th><th>Observação</th></tr></thead>
     <tbody>
     {{#compare.hasResult}}
-      <tr><td>CAR, calculada do limite</td><td class="r">{{compare.result.carHa}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
-      {{#compare.result.hasDeclared}}<tr><td>CAR, declarada</td><td class="r">{{compare.result.declaredHa}}</td><td class="r">{{compare.result.declaredDifferenceHa}}</td><td class="r">{{compare.result.declaredDifferencePct}}</td><td>informada no cadastro</td></tr>{{/compare.result.hasDeclared}}
-      <tr><td>Arquivo do cliente, calculada</td><td class="r">{{compare.result.clientHa}}</td><td class="r">{{compare.result.differenceHa}}</td><td class="r">{{compare.result.differencePct}}</td><td>{{client.label}}</td></tr>
+      <tr><td>CAR, calculada do limite</td><td class="r">{{#report.number}}{{compare.result.carHa}}{{/report.number}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
+      {{#compare.result.hasDeclared}}<tr><td>CAR, declarada</td><td class="r">{{#report.number}}{{compare.result.declaredHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.declaredDifferenceHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.declaredDifferencePct}}{{/report.number}}</td><td>informada no cadastro</td></tr>{{/compare.result.hasDeclared}}
+      <tr><td>Arquivo do cliente, calculada</td><td class="r">{{#report.number}}{{compare.result.clientHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.differenceHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{compare.result.differencePct}}{{/report.number}}</td><td>{{client.label}}</td></tr>
     {{/compare.hasResult}}
     {{^compare.hasResult}}
-      {{#property.codImovel}}<tr><td>CAR, calculada do limite</td><td class="r">{{car.areaHa}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
-      <tr><td>CAR, declarada</td><td class="r">{{property.declaredAreaHa}}</td><td class="r">-</td><td class="r">{{property.areaDifferencePct}}</td><td>informada no cadastro</td></tr>{{/property.codImovel}}
-      {{#client.source}}<tr><td>Arquivo do cliente, calculada</td><td class="r">{{client.areaHa}}</td><td class="r">não medida</td><td class="r">não medida</td><td>{{client.label}}</td></tr>{{/client.source}}
+      {{#property.codImovel}}<tr><td>CAR, calculada do limite</td><td class="r">{{#report.number}}{{car.areaHa}}{{/report.number}}</td><td class="r">-</td><td class="r">-</td><td>referência</td></tr>
+      <tr><td>CAR, declarada</td><td class="r">{{#report.number}}{{property.declaredAreaHa}}{{/report.number}}</td><td class="r">-</td><td class="r">{{#report.number}}{{property.areaDifferencePct}}{{/report.number}}</td><td>informada no cadastro</td></tr>{{/property.codImovel}}
+      {{#client.source}}<tr><td>Arquivo do cliente, calculada</td><td class="r">{{#report.number}}{{client.areaHa}}{{/report.number}}</td><td class="r">não medida</td><td class="r">não medida</td><td>{{client.label}}</td></tr>{{/client.source}}
     {{/compare.hasResult}}
     </tbody>
   </table>
@@ -79,9 +79,9 @@
   <h2><span class="num">4</span> Divergências de limites</h2>
   <table class="highlights">
     <tr>
-      <td class="highlight"><div class="hl-label">Em comum</div><div class="hl-value">{{compare.result.commonHa}} ha</div><div class="hl-sub">{{compare.result.commonPctOfCar}}% do CAR; {{compare.result.commonPctOfClient}}% do cliente</div></td>
-      <td class="highlight"><div class="hl-label">Só no CAR</div><div class="hl-value">{{compare.result.onlyCarHa}} ha</div><div class="hl-sub">{{compare.result.onlyCarPct}}% do limite do CAR</div></td>
-      <td class="highlight"><div class="hl-label">Só no cliente</div><div class="hl-value">{{compare.result.onlyClientHa}} ha</div><div class="hl-sub">{{compare.result.onlyClientPct}}% do perímetro do cliente</div></td>
+      <td class="highlight"><div class="hl-label">Em comum</div><div class="hl-value">{{#report.number}}{{compare.result.commonHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.commonPctOfCar}}{{/report.number}}% do CAR; {{#report.number}}{{compare.result.commonPctOfClient}}{{/report.number}}% do cliente</div></td>
+      <td class="highlight"><div class="hl-label">Só no CAR</div><div class="hl-value">{{#report.number}}{{compare.result.onlyCarHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.onlyCarPct}}{{/report.number}}% do limite do CAR</div></td>
+      <td class="highlight"><div class="hl-label">Só no cliente</div><div class="hl-value">{{#report.number}}{{compare.result.onlyClientHa}}{{/report.number}} ha</div><div class="hl-sub">{{#report.number}}{{compare.result.onlyClientPct}}{{/report.number}}% do perímetro do cliente</div></td>
     </tr>
   </table>
   {{#compare.result.hasPieces}}
@@ -89,14 +89,14 @@
     <thead><tr><th>Trecho</th><th>Onde está</th><th class="r">Área (ha)</th><th>Coordenada (lat, lon)</th><th>O que confirmar</th></tr></thead>
     <tbody>
     {{#compare.result.pieces}}
-      <tr><td>{{number}}</td><td>{{#onlyCar}}só neste CAR{{/onlyCar}}{{#onlyClient}}só no cliente{{/onlyClient}}</td><td class="r">{{areaHa}}</td><td class="code">{{lat}}, {{lon}}</td><td>{{#onlyCar}}se a área integra o imóvel avaliado{{/onlyCar}}{{#onlyClient}}se é do imóvel e falta no CAR ou está em outro CAR{{/onlyClient}}</td></tr>
+      <tr><td>{{number}}</td><td>{{#onlyCar}}só neste CAR{{/onlyCar}}{{#onlyClient}}só no cliente{{/onlyClient}}</td><td class="r">{{#report.number}}{{areaHa}}{{/report.number}}</td><td class="code">{{lat}}, {{lon}}</td><td>{{#onlyCar}}se a área integra o imóvel avaliado{{/onlyCar}}{{#onlyClient}}se é do imóvel e falta no CAR ou está em outro CAR{{/onlyClient}}</td></tr>
     {{/compare.result.pieces}}
     </tbody>
   </table>
   {{#compare.result.truncated}}<p class="note">Lista com os maiores trechos, de um total de {{compare.result.pieceCount}}. Os totais acima consideram todos.</p>{{/compare.result.truncated}}
   {{/compare.result.hasPieces}}
-  {{^compare.result.hasPieces}}<p class="ok">Nenhum trecho divergente a partir de {{compare.result.minPieceHa}} ha.</p>{{/compare.result.hasPieces}}
-  <p class="note">São listados os trechos a partir de {{compare.result.minPieceHa}} ha; os menores não aparecem na tabela, mas entram nos totais acima.</p>
+  {{^compare.result.hasPieces}}<p class="ok">Nenhum trecho divergente a partir de {{#report.number}}{{compare.result.minPieceHa}}{{/report.number}} ha.</p>{{/compare.result.hasPieces}}
+  <p class="note">São listados os trechos a partir de {{#report.number}}{{compare.result.minPieceHa}}{{/report.number}} ha; os menores não aparecem na tabela, mas entram nos totais acima.</p>
   <p class="note">Áreas totais parecidas podem esconder limites diferentes: por isso os excedentes de cada lado são medidos separadamente. Trechos estreitos ao longo da divisa podem vir só da precisão do desenho.</p>
 </div>
 {{/compare.hasResult}}
@@ -109,7 +109,7 @@
     <thead><tr><th>Imóvel</th><th>Situação</th><th class="r">No perímetro (ha)</th><th class="r">% do perímetro</th><th class="r">% do imóvel</th></tr></thead>
     <tbody>
   {{/-first}}
-      <tr><td class="code">{{codImovel}}</td><td>{{statusLabel}}</td><td class="r">{{overlapHa}}</td><td class="r">{{overlapPctOfArea}}</td><td class="r">{{overlapPctOfProperty}}</td></tr>
+      <tr><td class="code">{{codImovel}}</td><td>{{statusLabel}}</td><td class="r">{{#report.number}}{{overlapHa}}{{/report.number}}</td><td class="r">{{#report.number}}{{overlapPctOfArea}}{{/report.number}}</td><td class="r">{{#report.number}}{{overlapPctOfProperty}}{{/report.number}}</td></tr>
   {{#-last}}
     </tbody>
   </table>

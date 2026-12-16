@@ -203,6 +203,10 @@ class ReportsEndToEndDbTest {
         mvc.perform(as(get(BASE + "/executions/" + executionId + "/result?format=pdf"), "USER"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"));
+        mvc.perform(as(get(BASE + "/executions/" + executionId + "/evidence"), "USER"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/zip"))
+                .andExpect(header().string("Content-Disposition", containsString("area-report-" + executionId + "-evidencias.zip")));
         mvc.perform(as(post(BASE + "/reports/" + id + "/preview/pdf"), "USER").content("{\"inputs\":{\"code\":\"ab\"}}"))
                 .andExpect(status().isOk());
 
@@ -251,6 +255,9 @@ class ReportsEndToEndDbTest {
         executions.completeWaiting();
         mvc.perform(as(get(BASE + "/executions/" + first), "USER")).andExpect(jsonPath("$.status").value("WAITING"));
         mvc.perform(as(get(BASE + "/executions/" + first + "/result"), "USER")).andExpect(content().string(containsString("<p>preparing</p>")));
+        // Readable on screen, but nothing partial is downloaded.
+        mvc.perform(as(get(BASE + "/executions/" + first + "/result?format=pdf"), "USER")).andExpect(status().isConflict());
+        mvc.perform(as(get(BASE + "/executions/" + first + "/evidence"), "USER")).andExpect(status().isConflict());
 
         // Past the limit the Block gives its final answer; the other execution goes on waiting.
         jdbc.update("UPDATE reports_test.reports_execution SET created_at = now() - interval '27 hours' WHERE id = ?", first);
