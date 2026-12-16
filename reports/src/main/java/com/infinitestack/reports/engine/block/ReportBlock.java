@@ -20,6 +20,14 @@ public interface ReportBlock {
     }
 
     /**
+     * Whether this Block can run when the destination database is Oracle. False for a Block whose SQL
+     * exists only for PostgreSQL/PostGIS: there it is listed with the reason and cannot be released.
+     */
+    default boolean supportsOracle() {
+        return false;
+    }
+
+    /**
      * @param inputs already checked against the declared input types; optional ports may be absent
      * @return one entry per declared output
      */

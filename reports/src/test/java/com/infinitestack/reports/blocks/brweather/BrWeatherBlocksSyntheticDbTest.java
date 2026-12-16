@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,7 @@ import com.infinitestack.reports.blocks.sathub.imagery.LocalFileRangeFetcher;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
  * ET0 in brweather-daily-weather, brweather-water-balance and brweather-temperature-anomaly against
@@ -35,52 +36,26 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 class BrWeatherBlocksSyntheticDbTest {
 
-    static final List<String> TABLES = List.of("br_weather_agent_app_nasa_power_cell", "br_weather_agent_app_nasa_power_daily",
-            "br_weather_agent_app_chirps_day");
-
     /** The cell of the CHIRPS fixture's pixel (col 90, row 159: 6.25 mm every day). */
     static final Map<String, Object> RAIN_BOX = box(-70.02, -2.02, -69.93, -1.93);
     /** A cell far away, for the climatology. */
     static final Map<String, Object> CLIMATE_BOX = box(-50.2, -10.2, -50.0, -10.0);
 
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
     static Path lake;
-    static boolean created;
 
     @BeforeAll
     static void createTables() throws Exception {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
+        tables = AgentAppTestTables.create("br_weather_agent_app_", "nasa_power_cell", "nasa_power_daily", "chirps_day");
+        jdbc = tables.jdbc();
+        queries = tables.queries();
+        // the index of the current rows, which the test tables leave out
+        if (!tables.oracle) {
+            jdbc.execute("CREATE UNIQUE INDEX br_weather_agent_app_nasa_power_daily_current ON gold.br_weather_agent_app_nasa_power_daily"
+                    + " (lat, lon, day) WHERE valid_to IS NULL");
         }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_cell (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, tile text NOT NULL, elevation_m numeric(8,2), geom geometry(MultiPolygon, 4674), valid_to timestamptz)");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_daily (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, day date NOT NULL, year smallint NOT NULL, tile text NOT NULL, t2m numeric(9,3), t2m_max numeric(9,3),"
-                + " t2m_min numeric(9,3), rh2m numeric(9,3), ws2m numeric(9,3), allsky_sfc_sw_dwn numeric(9,3), prectotcorr numeric(9,3),"
-                + " valid_to timestamptz)");
-        jdbc.execute("CREATE UNIQUE INDEX br_weather_agent_app_nasa_power_daily_current ON gold.br_weather_agent_app_nasa_power_daily"
-                + " (lat, lon, day) WHERE valid_to IS NULL");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_chirps_day (id bigserial PRIMARY KEY, day date NOT NULL, year smallint NOT NULL,"
-                + " month smallint NOT NULL, variant text NOT NULL, source_url text NOT NULL, path text NOT NULL, size_bytes bigint NOT NULL,"
-                + " sha256 text NOT NULL, width integer NOT NULL, height integer NOT NULL, west double precision NOT NULL,"
-                + " south double precision NOT NULL, east double precision NOT NULL, north double precision NOT NULL, crs text NOT NULL,"
-                + " nodata double precision NOT NULL, valid_to timestamptz)");
-        queries = new BlockQueries(dataSource);
         lake = Files.createTempDirectory("chirps-lake");
 
         String cell = "INSERT INTO gold.br_weather_agent_app_nasa_power_cell (lat, lon, tile, elevation_m, geom)"
@@ -89,19 +64,22 @@ class BrWeatherBlocksSyntheticDbTest {
         jdbc.update(cell, -10.0, -50.0, 400.0, -50.3125, -10.25, -49.6875, -9.75);
 
         // the rain cell: 2026-09-01 to 2026-10-05, no radiation on the last two days
-        jdbc.update("INSERT INTO gold.br_weather_agent_app_nasa_power_daily (lat, lon, day, year, tile, t2m, t2m_max, t2m_min, rh2m, ws2m,"
-                + " allsky_sfc_sw_dwn, prectotcorr) SELECT -2.0, -70.0, d, 2026, 't', 26, 32, 20, 60, 2,"
-                + " CASE WHEN d >= '2026-10-04' THEN NULL ELSE 20 END, 1"
-                + " FROM (SELECT '2026-09-01'::date + i AS d FROM generate_series(0, 34) i) s");
+        String daily = "INSERT INTO gold.br_weather_agent_app_nasa_power_daily (lat, lon, day, year, tile, t2m, t2m_max, t2m_min, rh2m, ws2m,"
+                + " allsky_sfc_sw_dwn, prectotcorr) VALUES (?, ?, ?, ?, 't', ?, ?, ?, ?, ?, ?, ?)";
+        List<Object[]> rows = new ArrayList<>();
+        for (LocalDate d = LocalDate.parse("2026-09-01"); !d.isAfter(LocalDate.parse("2026-10-05")); d = d.plusDays(1)) {
+            rows.add(new Object[] {-2.0, -70.0, java.sql.Date.valueOf(d), 2026, 26, 32, 20, 60, 2, d.isBefore(LocalDate.parse("2026-10-04")) ? 20 : null, 1});
+        }
 
         // the climate cell: every day from 2000 to 2026-10-20; t2m = 20 + 0.1 per year since 2000, 3 C more in 2026;
         // 2003 lacks half of September and October (out of the climatology)
-        jdbc.update("INSERT INTO gold.br_weather_agent_app_nasa_power_daily (lat, lon, day, year, tile, t2m, t2m_max, t2m_min)"
-                + " SELECT -10.0, -50.0, d, extract(year FROM d), 't', t, t + 8, t - 8 FROM ("
-                + " SELECT d, 20 + 0.1 * (extract(year FROM d) - 2000) + CASE WHEN extract(year FROM d) = 2026 THEN 3 ELSE 0 END AS t"
-                + " FROM (SELECT '2000-01-01'::date + i AS d FROM generate_series(0, '2026-10-20'::date - '2000-01-01'::date) i) g) s"
-                + " WHERE NOT (d BETWEEN '2003-09-15' AND '2003-10-20')");
-        jdbc.execute("ANALYZE gold.br_weather_agent_app_nasa_power_daily");
+        for (LocalDate d = LocalDate.parse("2000-01-01"); !d.isAfter(LocalDate.parse("2026-10-20")); d = d.plusDays(1)) {
+            if (!d.isBefore(LocalDate.parse("2003-09-15")) && !d.isAfter(LocalDate.parse("2003-10-20"))) continue;
+            double t = 20 + 0.1 * (d.getYear() - 2000) + (d.getYear() == 2026 ? 3 : 0);
+            rows.add(new Object[] {-10.0, -50.0, java.sql.Date.valueOf(d), d.getYear(), t, t + 8, t - 8, null, null, null, null});
+        }
+        jdbc.batchUpdate(daily, rows);
+        if (!tables.oracle) jdbc.execute("ANALYZE gold.br_weather_agent_app_nasa_power_daily");
 
         Path fixture = Path.of(BrWeatherBlocksSyntheticDbTest.class.getResource("/cog/rain-4326.tif").toURI());
         String insert = "INSERT INTO gold.br_weather_agent_app_chirps_day (day, year, month, variant, source_url, path, size_bytes, sha256,"
@@ -117,8 +95,7 @@ class BrWeatherBlocksSyntheticDbTest {
 
     @AfterAll
     static void dropTables() throws Exception {
-        if (created) for (String table : TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) tables.close();
         if (lake != null) {
             try (var files = Files.walk(lake)) {
                 files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
@@ -127,6 +104,7 @@ class BrWeatherBlocksSyntheticDbTest {
     }
 
     static Map<String, Object> run(ReportBlock block, Map<String, Object> inputs) throws Exception {
+        tables.checkRequirements(block.definition());
         Map<String, Object> out = block.execute(inputs, null);
         for (BlockPort port : block.definition().outputs()) {
             Object value = out.get(port.name());
@@ -239,8 +217,9 @@ class BrWeatherBlocksSyntheticDbTest {
 
     @Test
     void temperatureAnomalyClimatologyUsesTheCurrentRowIndex() {
+        assumeTrue(!tables.oracle, "there the query and the index are others");
         // the plan reads the daily table through the current-row (lat, lon, day) index, not a scan
-        String sql = String.format(BrWeatherTemperatureAnomalyBlock.CLIMATOLOGY_SQL, "(-10.0::numeric, -50.0::numeric, 1.0::double precision)",
+        String sql = String.format(BrWeatherTemperatureAnomalyBlock.CLIMATOLOGY_SQL, "VALUES (-10.0::numeric, -50.0::numeric, 1.0::double precision)",
                 "(2000, '2000-09-21'::date, '2000-10-20'::date), (2001, '2001-09-21'::date, '2001-10-20'::date)");
         // the tiny test table would be scanned whatever the query: forbid the scan, on one connection
         String text = jdbc.execute((java.sql.Connection con) -> {

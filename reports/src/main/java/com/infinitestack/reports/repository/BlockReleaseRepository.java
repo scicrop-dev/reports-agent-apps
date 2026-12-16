@@ -1,11 +1,11 @@
 package com.infinitestack.reports.repository;
 
-import java.sql.Timestamp;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -34,7 +34,7 @@ public class BlockReleaseRepository {
         initializer.requireReady();
         return jdbc.query("SELECT * FROM " + table(), (rs, n) -> new BlockRelease(rs.getString("block_id"),
                         rs.getString("block_version"), rs.getString("released_by"), rs.getString("released_by_name"),
-                        ReportRepository.instant(rs, "released_at"), json.read(rs.getString("availability"), JsonNode.class)))
+                        AppSchema.instant(rs, "released_at"), json.read(rs.getString("availability"), JsonNode.class)))
                 .stream().collect(Collectors.toMap(BlockRelease::blockId, Function.identity()));
     }
 
@@ -42,14 +42,28 @@ public class BlockReleaseRepository {
         return Optional.ofNullable(findAll().get(blockId));
     }
 
+    /** Releases the Block, or renews its release. */
     public void save(BlockRelease release) {
         initializer.requireReady();
-        jdbc.update("INSERT INTO " + table() + " (block_id, block_version, released_by, released_by_name, released_at, availability)"
-                + " VALUES (?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT (block_id) DO UPDATE SET block_version = EXCLUDED.block_version,"
-                + " released_by = EXCLUDED.released_by, released_by_name = EXCLUDED.released_by_name,"
-                + " released_at = EXCLUDED.released_at, availability = EXCLUDED.availability",
-                release.blockId(), release.blockVersion(), release.releasedBy(), release.releasedByName(),
-                Timestamp.from(release.releasedAt()), json.write(release.availability()));
+        if (update(release)) return;
+        try {
+            jdbc.update("INSERT INTO " + table() + " (block_version, released_by, released_by_name, released_at, availability, block_id)"
+                    + " VALUES (?, ?, ?, ?, " + schema.jsonParam() + ", ?)", values(release));
+        } catch (DuplicateKeyException e) {
+            // Another admin released it between the two statements.
+            update(release);
+        }
+    }
+
+    private boolean update(BlockRelease release) {
+        return jdbc.update("UPDATE " + table() + " SET block_version = ?, released_by = ?, released_by_name = ?,"
+                + " released_at = ?, availability = " + schema.jsonParam() + " WHERE block_id = ?", values(release)) > 0;
+    }
+
+    /** In the order of both statements: the key last. */
+    private Object[] values(BlockRelease release) {
+        return new Object[] {release.blockVersion(), release.releasedBy(), release.releasedByName(),
+                AppSchema.at(release.releasedAt()), json.write(release.availability()), release.blockId()};
     }
 
     public boolean delete(String blockId) {

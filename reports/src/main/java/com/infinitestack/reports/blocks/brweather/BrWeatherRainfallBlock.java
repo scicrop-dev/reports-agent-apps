@@ -65,6 +65,11 @@ public class BrWeatherRainfallBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("brweather-rainfall", "Daily rainfall (CHIRPS)",
                 "CHIRPS v3 daily rain over an area: total, rainy days, longest dry spell and a bar chart",

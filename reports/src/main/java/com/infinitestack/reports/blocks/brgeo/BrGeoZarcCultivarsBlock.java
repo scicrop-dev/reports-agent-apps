@@ -2,6 +2,7 @@ package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_ZARC_CULTIVAR;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.ZARC_CULTIVAR;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -52,10 +53,21 @@ public class BrGeoZarcCultivarsBlock implements ReportBlock {
             + " WHERE season = ? AND crop = ? AND uf = ? AND valid_to IS NULL"
             + " ORDER BY cultivar, rnc, adaptation_region, variant";
 
+    /** {@link #PAIRS_SQL} on Oracle: a scan of the scope index, which Oracle uses because a pair always has a season. */
+    static final String ORACLE_PAIRS_SQL = "SELECT DISTINCT season, crop FROM " + oracle(Q_ZARC_CULTIVAR) + " WHERE season IS NOT NULL ORDER BY season, crop";
+
+    static final String ORACLE_CULTIVARS_SQL = oracle(CULTIVARS_SQL).replace("attributes::text AS attributes", "attributes")
+            .replace("ORDER BY cultivar", "ORDER BY " + BrGeoValues.oracleText("cultivar"));
+
     private final BlockQueries queries;
 
     public BrGeoZarcCultivarsBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -129,7 +141,7 @@ public class BrGeoZarcCultivarsBlock implements ReportBlock {
         int limit = inputs.get("limit") instanceof Number n ? Math.max(1, Math.min(MAX_LIMIT, n.intValue())) : DEFAULT_LIMIT;
 
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> pairs = jdbc.queryForList(PAIRS_SQL);
+            List<Map<String, Object>> pairs = jdbc.queryForList(queries.isOracle() ? ORACLE_PAIRS_SQL : PAIRS_SQL);
             // the exact name first ("MILHO" must not take "MILHO (2ª safra)"), then the name before ' - ' / ' ('
             boolean exact = pairs.stream().anyMatch(p -> BrazilianStates.fold(p.get("crop").toString()).equals(BrazilianStates.fold(crop)));
             String zarcCrop = null;
@@ -152,7 +164,7 @@ public class BrGeoZarcCultivarsBlock implements ReportBlock {
             }
 
             String used = seasons.get(0);
-            List<Map<String, Object>> rows = jdbc.queryForList(CULTIVARS_SQL, used, zarcCrop, uf);
+            List<Map<String, Object>> rows = jdbc.queryForList(queries.isOracle() ? ORACLE_CULTIVARS_SQL : CULTIVARS_SQL, used, zarcCrop, uf);
             if (rows.isEmpty()) {
                 return notFound("the ZARC of " + zarcCrop + " " + used + " indicates no cultivar in " + uf, uf, cropsOf(pairs, used));
             }

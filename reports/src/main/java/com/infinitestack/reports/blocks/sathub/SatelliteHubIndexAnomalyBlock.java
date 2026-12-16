@@ -51,6 +51,11 @@ public class SatelliteHubIndexAnomalyBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("sathub-index-anomaly", "Index drops (Satellite Hub)",
                 "Sudden drops of a Satellite Hub index (e.g. NDVI) against the rolling median of the previous images, "
@@ -145,10 +150,10 @@ public class SatelliteHubIndexAnomalyBlock implements ReportBlock {
                 ? Math.max(1, Math.min(MAX_BASELINE_OBSERVATIONS, n.intValue())) : DEFAULT_BASELINE_OBSERVATIONS;
 
         return queries.read(Duration.ofSeconds(25), jdbc -> {
-            List<Map<String, Object>> index = SatelliteHubSeriesData.indices(jdbc, List.of(slug), false);
+            List<Map<String, Object>> index = SatelliteHubSeriesData.indices(queries, jdbc, List.of(slug), false);
             if (index.isEmpty()) throw new IllegalArgumentException("Satellite Hub has no index '" + slug + "'");
-            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(jdbc, window);
-            List<SatelliteHubSeriesData.Point> history = SatelliteHubSeriesData.series(jdbc, index.get(0).get("id"), areas.ids(),
+            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(queries, jdbc, window);
+            List<SatelliteHubSeriesData.Point> history = SatelliteHubSeriesData.series(queries, jdbc, index.get(0).get("id"), areas.ids(),
                     window.wholeHistory());
 
             Map<String, Object> out = analyse(history, window, threshold, observations);

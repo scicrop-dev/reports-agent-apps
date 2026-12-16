@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,64 +19,30 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.infinitestack.reports.blocks.brgeo.EnvironmentalOverlapsBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
-import com.infinitestack.reports.engine.block.BlockQueries;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
- * The SQL of area-environmental-overlaps against synthetic tables in a disposable PostGIS. Same rules
- * as {@link SourceBlocksSyntheticDbTest}: runs only with REPORTS_TEST_DB_URL, is skipped when any of
- * the tables already exists, and drops what it created.
+ * area-environmental-overlaps against the tables of BR Geo and CAR, on PostGIS or Oracle
+ * ({@link AgentAppTestTables}). Runs only with REPORTS_TEST_DB_URL.
  */
 class EnvironmentalOverlapsSyntheticDbTest {
 
     private static final String BRGEO = "br_geo_agent_app_";
     private static final String CAR = "car_agent_app_";
-    private static final String POLYGON = ", geom geometry(MultiPolygon, 4674), valid_to timestamptz";
 
-    /** Table and its columns (besides the id): only what the Block reads. */
-    private static final Map<String, String> TABLES = Map.ofEntries(
-            Map.entry(BRGEO + "funai_indigenous_land", "no_ti text, ds_fase_ti text" + POLYGON),
-            Map.entry(BRGEO + "funai_indigenous_land_study", "no_ti text, ds_fase_ti text, no_municipio text, geom geometry(Point, 4674), valid_to timestamptz"),
-            Map.entry(BRGEO + "incra_quilombola_territory", "no_comunidade text, ds_fase text" + POLYGON),
-            Map.entry(BRGEO + "mma_conservation_unit", "nome_uc text, categoria text, grupo text, esfera text" + POLYGON),
-            Map.entry(BRGEO + "ana_river_segment", "noriocomp text, dedominial text, geom geometry(MultiLineString, 4674), valid_to timestamptz"),
-            Map.entry(BRGEO + "ibama_embargo", "num_tad text, ser_tad text, sit_cancelado varchar(1), sit_desembargo text, dat_embargo timestamp,"
-                    + " num_longitude_tad double precision, num_latitude_tad double precision" + POLYGON),
-            Map.entry(BRGEO + "inpe_prodes_increment", "product text, year smallint" + POLYGON),
-            Map.entry(BRGEO + "inpe_deter_alert", "product text, classname text, view_date date" + POLYGON),
-            Map.entry(BRGEO + "ibge_biome", "edition smallint, cd_bioma integer, nm_bioma text" + POLYGON),
-            Map.entry(BRGEO + "ibge_municipality", "sigla_uf text" + POLYGON),
-            Map.entry(BRGEO + "task", "source_id text, partition_key text, loaded_version text, checked_at timestamptz"),
-            Map.entry(CAR + "feicao", "imovel_id bigint, camada text, geom geometry(MultiPolygon, 4674), valido_ate date"),
-            Map.entry(CAR + "imovel_versao", "imovel_id bigint, cod_imovel text, geometria_id bigint, ind_status text, valido_ate date"),
-            Map.entry(CAR + "imovel_geometria", "imovel_id bigint, geom geometry(MultiPolygon, 4674)"),
-            Map.entry(CAR + "carga", "uf text, camada text, data_publicacao date, status text, concluida_em timestamptz"));
-
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static EnvironmentalOverlapsBlock block;
-    static boolean created;
 
     @BeforeAll
-    static void createTables() {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES.keySet()) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
-        }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        TABLES.forEach((table, columns) -> jdbc.execute("CREATE TABLE gold." + table + " (id bigserial PRIMARY KEY, " + columns + ")"));
-        block = new EnvironmentalOverlapsBlock(new BlockQueries(dataSource));
+    static void createTables() throws Exception {
+        tables = AgentAppTestTables.create("", BRGEO + "funai_indigenous_land", BRGEO + "funai_indigenous_land_study",
+                BRGEO + "incra_quilombola_territory", BRGEO + "mma_conservation_unit", BRGEO + "ana_river_segment", BRGEO + "ibama_embargo",
+                BRGEO + "inpe_prodes_increment", BRGEO + "inpe_deter_alert", BRGEO + "ibge_biome", BRGEO + "ibge_municipality", BRGEO + "task",
+                CAR + "feicao", CAR + "imovel_versao", CAR + "imovel_geometria", CAR + "carga");
+        jdbc = tables.jdbc();
+        block = new EnvironmentalOverlapsBlock(tables.queries());
+        tables.checkRequirements(block.definition());
         seed();
     }
 
@@ -87,9 +53,11 @@ class EnvironmentalOverlapsSyntheticDbTest {
         insert(BRGEO + "funai_indigenous_land", "no_ti, ds_fase_ti", "'Terra B', 'Delimitada'", "-52.20 -12.10 -52.09 -12.00", null);
         insert(BRGEO + "funai_indigenous_land", "no_ti, ds_fase_ti", "'Antiga', 'Declarada'", "-52.20 -12.20 -51.90 -11.90", "now()");
         insert(BRGEO + "funai_indigenous_land", "no_ti, ds_fase_ti", "'Vizinha', 'Regularizada'", "-51.98 -12.10 -51.95 -12.00", null);
-        jdbc.execute("INSERT INTO gold." + BRGEO + "funai_indigenous_land_study (no_ti, ds_fase_ti, geom) VALUES"
-                + " ('Em estudo', 'Em Estudo', ST_SetSRID(ST_MakePoint(-51.96, -12.05), 4674)),"
-                + " ('Longe', 'Em Estudo', ST_SetSRID(ST_MakePoint(-50, -12.05), 4674))");
+        // one by one: in a list of rows Oracle corrupts the texts (CLOB) beside a geometry
+        for (String study : List.of("'Em estudo', 'Em Estudo', ST_SetSRID(ST_MakePoint(-51.96, -12.05), 4674)",
+                "'Longe', 'Em Estudo', ST_SetSRID(ST_MakePoint(-50, -12.05), 4674)")) {
+            jdbc.execute("INSERT INTO gold." + BRGEO + "funai_indigenous_land_study (no_ti, ds_fase_ti, geom) VALUES (" + study + ")");
+        }
         // An active embargo, a lifted one, and an active one that only has a coordinate.
         String embargo = "num_tad, ser_tad, sit_cancelado, sit_desembargo, dat_embargo";
         insert(BRGEO + "ibama_embargo", embargo, "'100', 'E', 'N', 'N', '2020-05-01'", "-52.05 -12.05 -52.04 -12.04", null);
@@ -106,17 +74,17 @@ class EnvironmentalOverlapsSyntheticDbTest {
         insert(BRGEO + "ibge_municipality", "sigla_uf", "'MT'", "-56 -13 -51 -11", null);
         insert(BRGEO + "ibge_municipality", "sigla_uf", "'PA'", "-56 -11 -51 -9", null);
         insert(BRGEO + "inpe_deter_alert", "product, classname, view_date", "'deter_cerrado', 'DEGRADACAO', '2025-06-27'", "-55.08 -10.08 -55.07 -10.07", null);
-        river("Rio Um", "Estadual", "-52.10 -12.06, -52.00 -12.06", null);
-        river(null, "Estadual", "-52.05 -12.06, -52.05 -12.00", null);
-        river("Mar", "Linha de Costa", "-52.10 -12.01, -52.00 -12.01", null);
-        river("Versão antiga", "Estadual", "-52.10 -12.02, -52.00 -12.02", "now()");
+        river("Rio Um", "Estadual", "-52.10 -12.06 -52.00 -12.06", null);
+        river(null, "Estadual", "-52.05 -12.06 -52.05 -12.00", null);
+        river("Mar", "Linha de Costa", "-52.10 -12.01 -52.00 -12.01", null);
+        river("Versão antiga", "Estadual", "-52.10 -12.02 -52.00 -12.02", "now()");
         // Loaded, partly loaded and never loaded sources.
         jdbc.execute("INSERT INTO gold." + BRGEO + "task (source_id, partition_key, loaded_version, checked_at) VALUES"
-                + " ('funai_indigenous_lands', 'limits', '2026-12-10:667', '2026-12-10 12:00Z'),"
-                + " ('ibama_embargoes', 'all', 'etag', '2026-12-09 12:00Z'), ('inpe_prodes', '2015', '1:x', '2026-12-09 12:00Z'),"
-                + " ('mma_conservation_units', 'all', '2026-07:MMA:x:3406', '2026-12-08 12:00Z'),"
-                + " ('inpe_deter', 'deter_cerrado-MT', 'v', '2026-12-09 12:00Z'),"
-                + " ('ana_hydrography', '1', 'v', '2026-12-09 12:00Z'), ('ana_hydrography', '2', NULL, NULL)");
+                + " ('funai_indigenous_lands', 'limits', '2026-12-10:667', TIMESTAMP '2026-12-10 12:00:00 +00:00'),"
+                + " ('ibama_embargoes', 'all', 'etag', TIMESTAMP '2026-12-09 12:00:00 +00:00'), ('inpe_prodes', '2015', '1:x', TIMESTAMP '2026-12-09 12:00:00 +00:00'),"
+                + " ('mma_conservation_units', 'all', '2026-07:MMA:x:3406', TIMESTAMP '2026-12-08 12:00:00 +00:00'),"
+                + " ('inpe_deter', 'deter_cerrado-MT', 'v', TIMESTAMP '2026-12-09 12:00:00 +00:00'),"
+                + " ('ana_hydrography', '1', 'v', TIMESTAMP '2026-12-09 12:00:00 +00:00'), ('ana_hydrography', '2', NULL, NULL)");
         // Two current properties and a cancelled one; APP loaded for the state, legal reserve never loaded.
         property(1, "MT-1", "AT", "-52.10 -12.10 -52.05 -12.00");
         property(2, "MT-2", "PE", "-52.05 -12.10 -52.00 -12.00");
@@ -125,7 +93,7 @@ class EnvironmentalOverlapsSyntheticDbTest {
         feature(2, "-52.01 -12.10 -52.00 -12.00");
         feature(3, "-52.10 -12.10 -52.00 -12.00");
         jdbc.execute("INSERT INTO gold." + CAR + "carga (uf, camada, data_publicacao, status, concluida_em) VALUES"
-                + " ('MT', 'AREA_IMOVEL', '2026-11-01', 'concluida', '2026-11-03 12:00Z'), ('MT', 'APPS', '2026-11-01', 'concluida', '2026-11-03 12:00Z'), ('MT', 'RESERVA_LEGAL', '2026-11-01', 'erro', NULL)");
+                + " ('MT', 'AREA_IMOVEL', '2026-11-01', 'concluida', TIMESTAMP '2026-11-03 12:00:00 +00:00'), ('MT', 'APPS', '2026-11-01', 'concluida', TIMESTAMP '2026-11-03 12:00:00 +00:00'), ('MT', 'RESERVA_LEGAL', '2026-11-01', 'erro', NULL)");
     }
 
     /** {@code box}: "west south east north". */
@@ -137,9 +105,12 @@ class EnvironmentalOverlapsSyntheticDbTest {
         jdbc.execute("INSERT INTO gold." + table + " (" + columns + ", geom, valid_to) VALUES (" + values + ", " + box(box) + ", " + validTo + ")");
     }
 
+    /** {@code line}: "west south east north" of its ends. */
     private static void river(String name, String domain, String line, String validTo) {
+        Object[] ends = Arrays.stream(line.split(" ")).map(Double::valueOf).toArray();
         jdbc.update("INSERT INTO gold." + BRGEO + "ana_river_segment (noriocomp, dedominial, geom, valid_to) VALUES (?, ?,"
-                + " ST_Multi(ST_GeomFromText('LINESTRING(" + line + ")', 4674)), " + validTo + ")", name, domain);
+                + " ST_SetSRID(ST_Multi(ST_MakeLine(ST_MakePoint(?, ?), ST_MakePoint(?, ?))), 4674), " + validTo + ")",
+                name, domain, ends[0], ends[1], ends[2], ends[3]);
     }
 
     private static void property(long id, String code, String status, String box) {
@@ -153,8 +124,7 @@ class EnvironmentalOverlapsSyntheticDbTest {
 
     @AfterAll
     static void dropTables() {
-        if (created) for (String table : TABLES.keySet()) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) tables.close();
     }
 
     private static Map<String, Object> run(double west, double south, double east, double north) {

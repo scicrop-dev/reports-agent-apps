@@ -2,6 +2,7 @@ package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.CONAB_PROGRESS;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_CONAB_PROGRESS;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.time.LocalDate;
@@ -52,6 +53,11 @@ public class BrGeoCropProgressBlock implements ReportBlock {
 
     public BrGeoCropProgressBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -112,14 +118,14 @@ public class BrGeoCropProgressBlock implements ReportBlock {
         int maxAge = inputs.get("maxAgeDays") instanceof Number n ? Math.max(1, n.intValue()) : DEFAULT_MAX_AGE_DAYS;
 
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<String> states = jdbc.queryForList(STATES_SQL, String.class).stream().sorted().toList();
+            List<String> states = jdbc.queryForList(queries.isOracle() ? oracle(STATES_SQL) : STATES_SQL, String.class).stream().sorted().toList();
             String wanted = BrazilianStates.find(ufInput).map(BrazilianStates.State::name).orElse(ufInput);
             String state = states.stream().filter(s -> BrazilianStates.fold(s).equals(BrazilianStates.fold(wanted))).findFirst().orElse(null);
             if (state == null) return notFound("CONAB has no crop progress for " + ufInput, null, null, states);
 
             Map<List<String>, List<Map<String, Object>>> groups = new LinkedHashMap<>();
             LocalDate latest = null;
-            for (Map<String, Object> row : jdbc.queryForList(PROGRESS_SQL, state)) {
+            for (Map<String, Object> row : jdbc.queryForList(queries.isOracle() ? oracle(PROGRESS_SQL) : PROGRESS_SQL, state)) {
                 LocalDate weekEnd = LocalDate.parse(row.get("week_end").toString());
                 if (latest == null || weekEnd.isAfter(latest)) latest = weekEnd;
                 List<String> key = List.of(row.get("crop").toString(), row.get("season").toString(), row.get("operation").toString());

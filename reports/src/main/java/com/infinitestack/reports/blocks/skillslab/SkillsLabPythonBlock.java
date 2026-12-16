@@ -98,6 +98,12 @@ public class SkillsLabPythonBlock implements ReportBlock {
                 BLOCK_TIMEOUT);
     }
 
+    /** It only talks to the host: no SQL of its own. */
+    @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
     @Override
     public BlockDocs docs() {
         return new BlockDocs("Skills Lab",

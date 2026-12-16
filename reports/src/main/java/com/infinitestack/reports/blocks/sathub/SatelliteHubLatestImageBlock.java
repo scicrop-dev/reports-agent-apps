@@ -72,6 +72,10 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
             + " (to_jsonb(i) ->> 'display_max')::double precision AS display_max"
             + " FROM " + SCHEMA + "." + INDICES + " i ORDER BY i.slug";
 
+    /** The same on Oracle: {@code %s} is each display column, or a null when the table does not have it. */
+    static final String ORACLE_INDICES_SQL = "SELECT i.slug, i.name, i.description, i.formula, i.collection, i.mask_clouds, i.clamp_min,"
+            + " i.clamp_max, i.enabled, %s AS display_min, %s AS display_max FROM GOLD_SATELLITE_HUB_ANALYTICS_INDICES i ORDER BY i.slug";
+
     /** The Satellite Hub collection this Block reads; an index without collection is of it (Satellite Hub's legacy default). */
     static final String COLLECTION = "sentinel-2-l2a";
 
@@ -111,6 +115,11 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
         this.queries = queries;
         this.scenes = scenes;
         this.cogs = cogs;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -268,7 +277,13 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
      * on the test classpath.
      */
     List<Map<String, Object>> indexRows() {
-        return queries.read(Duration.ofSeconds(10), jdbc -> jdbc.queryForList(INDICES_SQL));
+        return queries.read(Duration.ofSeconds(10), jdbc -> {
+            if (!queries.isOracle()) return jdbc.queryForList(INDICES_SQL);
+            List<String> display = jdbc.queryForList("SELECT column_name FROM user_tab_columns WHERE table_name ="
+                    + " 'GOLD_SATELLITE_HUB_ANALYTICS_INDICES' AND column_name IN ('DISPLAY_MIN', 'DISPLAY_MAX')", String.class);
+            return jdbc.queryForList(String.format(ORACLE_INDICES_SQL, display.contains("DISPLAY_MIN") ? "i.display_min" : "CAST(NULL AS NUMBER)",
+                    display.contains("DISPLAY_MAX") ? "i.display_max" : "CAST(NULL AS NUMBER)"));
+        });
     }
 
     private List<IndexDefinition> resolveIndices(List<String> slugs) {
@@ -277,7 +292,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
         Map<String, Map<String, Object>> enabled = new LinkedHashMap<>();
         Map<String, String> otherCollection = new LinkedHashMap<>();
         for (Map<String, Object> row : indexRows()) {
-            if (!Boolean.TRUE.equals(row.get("enabled")) || row.get("slug") == null) continue;
+            if (!Boolean.TRUE.equals(BlockQueries.flag(row.get("enabled"))) || row.get("slug") == null) continue;
             String collection = row.get("collection") == null ? COLLECTION : row.get("collection").toString();
             if (COLLECTION.equals(collection)) enabled.put(row.get("slug").toString(), row);
             else otherCollection.put(row.get("slug").toString(), collection);
@@ -301,7 +316,7 @@ public class SatelliteHubLatestImageBlock implements ReportBlock {
                 throw new IllegalArgumentException("formula of index '" + slug + "' is not supported: " + e.getMessage(), e);
             }
             out.add(new IndexDefinition(slug, str(row.get("name")), str(row.get("description")), formula,
-                    !Boolean.FALSE.equals(row.get("mask_clouds")), dbl(row.get("clamp_min")), dbl(row.get("clamp_max")),
+                    !Boolean.FALSE.equals(BlockQueries.flag(row.get("mask_clouds"))), dbl(row.get("clamp_min")), dbl(row.get("clamp_max")),
                     dbl(row.get("display_min")), dbl(row.get("display_max"))));
         }
         return out;

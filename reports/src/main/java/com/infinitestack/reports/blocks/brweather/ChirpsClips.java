@@ -70,16 +70,20 @@ final class ChirpsClips {
         return root;
     }
 
+    private String sql(String query) {
+        return queries.isOracle() ? BrWeatherTables.oracle(query) : query;
+    }
+
     /** Latest day in the catalog, or null. */
     LocalDate latest() {
-        Object value = queries.read(QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(LATEST_SQL, Object.class));
-        return value == null ? null : LocalDate.parse(value.toString());
+        java.sql.Date value = queries.read(QUERY_TIMEOUT, jdbc -> jdbc.queryForObject(sql(LATEST_SQL), java.sql.Date.class));
+        return value == null ? null : value.toLocalDate();
     }
 
     /** The rain of each day from {@code start} to {@code end} (both included) over the polygons. */
     Period read(List<List<double[][]>> polygons, LocalDate start, LocalDate end) throws IOException {
         List<Map<String, Object>> rows = queries.read(QUERY_TIMEOUT,
-                jdbc -> jdbc.queryForList(DAYS_SQL, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end)));
+                jdbc -> jdbc.queryForList(sql(DAYS_SQL), java.sql.Date.valueOf(start), java.sql.Date.valueOf(end)));
 
         RasterGrid grid = null;
         boolean[] use = null;

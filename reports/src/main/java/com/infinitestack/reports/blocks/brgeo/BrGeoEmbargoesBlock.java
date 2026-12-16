@@ -4,6 +4,7 @@ import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.EMBARGO;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.EMBARGO_DECISION;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_EMBARGO;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_EMBARGO_DECISION;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -56,10 +58,35 @@ public class BrGeoEmbargoesBlock implements ReportBlock {
             + " AND d.seq_tad = hits.seq_tad AND COALESCE(d.sit_cancelado, 'N') <> 'S') AS decisions"
             + " FROM hits ORDER BY hits.embargoed_at DESC NULLS LAST, hits.num_tad";
 
+    /** {@link #SQL} on Oracle. The terms are found first and read after, so the columns are listed once. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " hits AS ("
+            + " SELECT e.id, 'polygon' AS matched_by, " + OracleGeometry.overlapHectares("e.geom", "input.geom") + " AS overlap_ha"
+            + " FROM input CROSS JOIN " + oracle(Q_EMBARGO) + " e WHERE e.valid_to IS NULL AND SDO_ANYINTERACT(e.geom, input.geom) = 'TRUE'"
+            + " UNION ALL"
+            + " SELECT e.id, 'point' AS matched_by, NULL AS overlap_ha"
+            + " FROM input CROSS JOIN " + oracle(Q_EMBARGO) + " e WHERE e.valid_to IS NULL AND e.geom IS NULL"
+            + " AND e.num_longitude_tad BETWEEN SDO_GEOM.SDO_MIN_MBR_ORDINATE(input.geom, 1) AND SDO_GEOM.SDO_MAX_MBR_ORDINATE(input.geom, 1)"
+            + " AND e.num_latitude_tad BETWEEN SDO_GEOM.SDO_MIN_MBR_ORDINATE(input.geom, 2) AND SDO_GEOM.SDO_MAX_MBR_ORDINATE(input.geom, 2)"
+            + " AND SDO_GEOM.RELATE(input.geom, 'ANYINTERACT', SDO_GEOMETRY(2001, " + OracleGeometry.SIRGAS_2000
+            + ", SDO_POINT_TYPE(e.num_longitude_tad, e.num_latitude_tad, NULL), NULL, NULL), " + OracleGeometry.TOLERANCE + ") = 'TRUE')"
+            + " SELECT e.seq_tad, e.num_tad, e.ser_tad, e.des_status_formulario, e.sit_cancelado, e.sit_desembargo, e.tipo_desembargo,"
+            + " CAST(e.dat_embargo AS DATE) AS embargoed_at, CAST(e.dat_desembargo AS DATE) AS lifted_at,"
+            + " CAST(e.dat_ult_alteracao AS DATE) AS changed_at, e.qtd_area_embargada, e.tipo_area, e.deter_prodes, e.uf, e.cod_municipio,"
+            + " e.num_processo, e.num_auto_infracao, hits.matched_by, hits.overlap_ha, (SELECT count(*) FROM " + oracle(Q_EMBARGO_DECISION) + " d WHERE d.valid_to IS NULL"
+            + " AND d.seq_tad = e.seq_tad AND COALESCE(d.sit_cancelado, 'N') <> 'S') AS decisions"
+            + " FROM hits JOIN " + oracle(Q_EMBARGO) + " e ON e.id = hits.id"
+            + " ORDER BY TRUNC(e.dat_embargo) DESC NULLS LAST, " + BrGeoValues.oracleText("e.num_tad");
+
     private final BlockQueries queries;
 
     public BrGeoEmbargoesBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -118,9 +145,9 @@ public class BrGeoEmbargoesBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         boolean includeInactive = !(inputs.get("includeInactive") instanceof Boolean b) || b;
-        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(SQL, geoJson));
+        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area));
 
         List<Map<String, Object>> active = new ArrayList<>();
         List<Map<String, Object>> inactive = new ArrayList<>();
@@ -169,7 +196,7 @@ public class BrGeoEmbargoesBlock implements ReportBlock {
         item.put("changedAt", text(row.get("changed_at")));
         item.put("areaType", row.get("tipo_area"));
         item.put("deterProdes", row.get("deter_prodes"));
-        item.put("embargoedAreaHa", row.get("qtd_area_embargada") instanceof BigDecimal d ? BrGeoValues.hectares(d) : null);
+        item.put("embargoedAreaHa", row.get("qtd_area_embargada") instanceof Number d ? BrGeoValues.hectares(d) : null);
         item.put("overlapHa", BrGeoValues.hectares((Number) row.get("overlap_ha")));
         item.put("matchedBy", row.get("matched_by"));
         item.put("uf", row.get("uf"));

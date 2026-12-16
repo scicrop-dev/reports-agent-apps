@@ -3,6 +3,7 @@ package com.infinitestack.reports.blocks.brgeo;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.BIOME;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PRODES_INCREMENT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PRODES_INCREMENT;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -48,10 +50,22 @@ public class BrGeoProdesBlock implements ReportBlock {
             + " WHERE p.product <> 'prodes_legal_amz' AND (CAST(? AS integer) IS NULL OR p.year >= CAST(? AS integer))"
             + " GROUP BY p.product, p.year ORDER BY p.product, p.year";
 
+    /** {@link #SQL} on Oracle, with the same parameters. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE
+            + " SELECT p.product, p.year, count(*) AS polygons, sum(" + OracleGeometry.overlapHectares("p.geom", "input.geom") + ") AS ha"
+            + " FROM input CROSS JOIN " + oracle(Q_PRODES_INCREMENT) + " p WHERE p.valid_to IS NULL AND SDO_ANYINTERACT(p.geom, input.geom) = 'TRUE'"
+            + " AND p.product <> 'prodes_legal_amz' AND (CAST(? AS integer) IS NULL OR p.year >= CAST(? AS integer))"
+            + " GROUP BY p.product, p.year ORDER BY p.product, p.year";
+
     private final BlockQueries queries;
 
     public BrGeoProdesBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -105,11 +119,11 @@ public class BrGeoProdesBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         Integer yearFrom = inputs.get("yearFrom") instanceof Number n ? n.intValue() : null;
         return queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> rows = jdbc.queryForList(SQL, geoJson, yearFrom, yearFrom);
-            List<Map<String, Object>> coverage = MonitoringCoverage.check(jdbc, geoJson, Q_PRODES_INCREMENT, PRODUCTS, true);
+            List<Map<String, Object>> rows = jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area, yearFrom, yearFrom);
+            List<Map<String, Object>> coverage = MonitoringCoverage.check(queries, jdbc, area, Q_PRODES_INCREMENT, PRODUCTS, true);
 
             List<Map<String, Object>> byYear = new ArrayList<>();
             Map<String, Map<String, Object>> byProduct = new LinkedHashMap<>();

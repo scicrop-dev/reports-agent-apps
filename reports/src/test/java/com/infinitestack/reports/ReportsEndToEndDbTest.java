@@ -36,19 +36,24 @@ import com.infinitestack.reports.engine.block.ReportBlock;
 import com.infinitestack.reports.support.TestBlocks;
 
 /**
- * The whole path against a real Postgres: create a report, write a draft, see the Block gated by
+ * The whole path against a real Postgres or Oracle: create a report, write a draft, see the Block gated by
  * the catalog, release it, preview, publish, execute, re-render the result, revoke.
  *
  * <p>Runs only when REPORTS_TEST_DB_URL (plus REPORTS_TEST_DB_USER and REPORTS_TEST_DB_PASSWORD)
- * points to a disposable database; skipped otherwise, so the build does not need one. It creates
+ * points to a disposable database (jdbc:postgresql:... or jdbc:oracle:...); skipped otherwise, so the build does not need one. It creates
  * the app tables in the schema {@code reports_test} and the table {@code gold.reports_test_area},
- * and drops both before the app boots. The catalog is read from information_schema (no host token).
+ * and drops both before the app boots. On Oracle they are
+ * {@code REPORTS_TEST_*} and {@code GOLD_REPORTS_TEST_AREA} in the schema of the user. The catalog is
+ * read from the database (no host token).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 class ReportsEndToEndDbTest {
 
     private static final String URL = System.getenv("REPORTS_TEST_DB_URL");
+    private static final boolean ORACLE = URL != null && URL.startsWith("jdbc:oracle:");
+    private static final String AREA_TABLE = ORACLE ? "GOLD_REPORTS_TEST_AREA" : "gold.reports_test_area";
+    private static final String EXECUTION_TABLE = ORACLE ? "REPORTS_TEST_REPORTS_EXECUTION" : "reports_test.reports_execution";
 
     @BeforeAll
     static void requireDatabase() throws Exception {
@@ -58,6 +63,12 @@ class ReportsEndToEndDbTest {
                 System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"),
                 System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
              java.sql.Statement st = c.createStatement()) {
+            if (ORACLE) {
+                st.execute("BEGIN FOR t IN (SELECT table_name FROM user_tables WHERE table_name LIKE 'REPORTS\\_TEST\\_%' ESCAPE '\\'"
+                        + " OR table_name = 'GOLD_REPORTS_TEST_AREA') LOOP"
+                        + " EXECUTE IMMEDIATE 'DROP TABLE ' || t.table_name || ' CASCADE CONSTRAINTS PURGE'; END LOOP; END;");
+                return;
+            }
             st.execute("DROP SCHEMA IF EXISTS reports_test CASCADE");
             st.execute("CREATE SCHEMA IF NOT EXISTS gold");
             st.execute("DROP TABLE IF EXISTS gold.reports_test_area");
@@ -69,6 +80,10 @@ class ReportsEndToEndDbTest {
         registry.add("spring.datasource.url", () -> URL == null ? "jdbc:postgresql://localhost:1/none" : URL);
         registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
         registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
+        registry.add("infinitestack.destination.db", () -> ORACLE ? "oracle" : "postgres");
+        registry.add("infinitestack.oracle.url", () -> URL == null ? "" : URL);
+        registry.add("infinitestack.oracle.username", () -> System.getenv().getOrDefault("REPORTS_TEST_DB_USER", ""));
+        registry.add("infinitestack.oracle.password", () -> System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
         registry.add("infinitestack.app.schema", () -> "reports_test");
         registry.add("infinitestack.plugin.internal-token", () -> "");
     }
@@ -85,6 +100,7 @@ class ReportsEndToEndDbTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired CatalogService catalog;
+    @Autowired com.infinitestack.reports.repository.AppSchema appSchema;
     @Autowired ObjectMapper mapper;
     @Autowired com.infinitestack.reports.service.ExecutionService executions;
 
@@ -98,6 +114,15 @@ class ReportsEndToEndDbTest {
         return body.isEmpty() ? null : mapper.readTree(body);
     }
 
+    /** The app starts many times over the same tables: preparing them again has to work and keep them. */
+    @Test
+    void startsAgainOverExistingTables() {
+        for (int i = 0; i < 2; i++) {
+            var initializer = new com.infinitestack.reports.repository.SchemaInitializer(jdbc, appSchema);
+            org.junit.jupiter.api.Assertions.assertTrue(initializer.ensureReady(), initializer.lastError());
+        }
+    }
+
     /** The CAR Blocks are not in this context: the ready-made is listed as not runnable but can still be copied. */
     @Test
     void instantiatesAReadyMadeReport() throws Exception {
@@ -108,7 +133,8 @@ class ReportsEndToEndDbTest {
         org.junit.jupiter.api.Assertions.assertFalse(laudo.get("runnable").asBoolean());
         org.junit.jupiter.api.Assertions.assertEquals(8, laudo.get("blocks").size());
         org.junit.jupiter.api.Assertions.assertFalse(laudo.at("/blocks/0/usable").asBoolean());
-        org.junit.jupiter.api.Assertions.assertTrue(laudo.at("/blocks/0/problem").asText().contains("is not released"));
+        org.junit.jupiter.api.Assertions.assertTrue(laudo.at("/blocks/0/problem").asText()
+                .contains("is not released"));
 
         mvc.perform(as(get(BASE + "/ready-made/car-socioenvironmental"), "USER"))
                 .andExpect(jsonPath("$.content.flow.nodes.length()").value(8))
@@ -170,7 +196,7 @@ class ReportsEndToEndDbTest {
         mvc.perform(as(post(BASE + "/blocks/test-upper/release"), "USER")).andExpect(status().isForbidden());
 
         // The data arrives in the catalog; now both Blocks can be released.
-        jdbc.execute("CREATE TABLE gold.reports_test_area (code TEXT, name TEXT)");
+        jdbc.execute("CREATE TABLE " + AREA_TABLE + " (code VARCHAR(50), name VARCHAR(50))");
         mvc.perform(as(post(BASE + "/catalog/refresh"), "ADMIN")).andExpect(status().isOk());
         mvc.perform(as(post(BASE + "/blocks/test-area/release"), "ADMIN")).andExpect(jsonPath("$.usable").value(true));
         mvc.perform(as(post(BASE + "/blocks/test-upper/release"), "SCICROP")).andExpect(status().isOk());
@@ -217,7 +243,7 @@ class ReportsEndToEndDbTest {
         org.junit.jupiter.api.Assertions.assertEquals(executionId, rerun.at("/execution/rerunOf").asLong());
 
         // The data disappears: the released Block stops being usable and the execution says why.
-        jdbc.execute("DROP TABLE gold.reports_test_area");
+        jdbc.execute("DROP TABLE " + AREA_TABLE);
         catalog.refresh();
         JsonNode failed = json(as(post(BASE + "/reports/" + id + "/execute"), "USER").content("{\"inputs\":{\"code\":\"zz\"}}"), 200);
         org.junit.jupiter.api.Assertions.assertEquals("FAILED", failed.get("status").asText());
@@ -260,7 +286,7 @@ class ReportsEndToEndDbTest {
         mvc.perform(as(get(BASE + "/executions/" + first + "/evidence"), "USER")).andExpect(status().isConflict());
 
         // Past the limit the Block gives its final answer; the other execution goes on waiting.
-        jdbc.update("UPDATE reports_test.reports_execution SET created_at = now() - interval '27 hours' WHERE id = ?", first);
+        jdbc.update("UPDATE " + EXECUTION_TABLE + " SET created_at = CURRENT_TIMESTAMP - INTERVAL '27' HOUR WHERE id = ?", first);
         executions.completeWaiting();
         result(first, "gave up");
         mvc.perform(as(get(BASE + "/executions/" + second), "USER")).andExpect(jsonPath("$.status").value("WAITING"));

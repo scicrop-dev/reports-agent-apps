@@ -62,6 +62,11 @@ public final class BrGeoTables {
     public static final String Q_RIVER_SEGMENT = SCHEMA + "." + RIVER_SEGMENT;
     public static final String Q_TASK = SCHEMA + "." + TASK;
 
+    /** The same SQL with the table names of an Oracle destination: {@code gold.x} is {@code GOLD_X}, in the user's schema. */
+    static String oracle(String sql) {
+        return sql.replace(SCHEMA + ".br_geo_agent_app_", "GOLD_BR_GEO_AGENT_APP_");
+    }
+
     /** A requirement on one of the BR Geo tables, listing the columns the Block's SQL reads. */
     public static DataRequirement requirement(String table, String... columns) {
         return DataRequirement.table(SCHEMA, table, columns);

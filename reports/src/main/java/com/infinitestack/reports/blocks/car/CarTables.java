@@ -1,6 +1,7 @@
 package com.infinitestack.reports.blocks.car;
 
 import com.infinitestack.reports.engine.block.DataRequirement;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 
 /**
  * The CAR tables (published by {@code apps/car-agent-app} in {@code gold}) read by the CAR Blocks.
@@ -63,6 +64,25 @@ public final class CarTables {
             + " AND f.valido_de = (SELECT max(lf.valido_de) FROM " + Q_FEICAO + " lf"
             + " WHERE lf.imovel_id = f.imovel_id AND lf.camada = f.camada)"
             + " AND (f.valido_ate IS NULL OR f.valido_ate > v.valido_de)))";
+
+    /** {@link #VERSION_IN_EFFECT} on Oracle; the last version is unique because (imovel_id, valido_de) is. */
+    private static final String ORACLE_VERSION_IN_EFFECT = " JOIN " + Q_IMOVEL_VERSAO + " v ON v.imovel_id = i.id"
+            + " AND (v.valido_ate IS NULL OR i.removido_em IS NOT NULL)"
+            + " AND v.valido_de = (SELECT max(lv.valido_de) FROM " + Q_IMOVEL_VERSAO + " lv"
+            + " WHERE lv.imovel_id = i.id AND (lv.valido_ate IS NULL OR i.removido_em IS NOT NULL))";
+
+    /**
+     * A query of the CAR Blocks rewritten for an Oracle destination: the table names ({@code gold.x} is
+     * {@code GOLD_X}, in the user's schema), the version in effect, the geodesic area of a column and the
+     * row limit. A query with any other PostGIS expression has its own Oracle text.
+     */
+    public static String oracle(String sql) {
+        return sql.replace(VERSION_IN_EFFECT, ORACLE_VERSION_IN_EFFECT)
+                .replaceAll("\\(ST_Area\\((\\w+\\.geom)::geography\\) / 1e4\\)::numeric",
+                        "SDO_GEOM.SDO_AREA($1, " + OracleGeometry.TOLERANCE + ", 'unit=SQ_M') / 10000")
+                .replaceAll("LIMIT \\?$", "FETCH FIRST ? ROWS ONLY")
+                .replace(SCHEMA + ".car_agent_app_", "GOLD_CAR_AGENT_APP_");
+    }
 
     /** A requirement on one of the CAR tables, listing the columns the Block's SQL reads. */
     public static DataRequirement requirement(String table, String... columns) {

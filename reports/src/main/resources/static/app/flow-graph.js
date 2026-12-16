@@ -12,6 +12,8 @@
     'use strict';
 
     const { el, clear } = window.ReportsDom;
+    const t = window.I18N.t;
+    const server = window.ReportsTexts.server;
     const FlowEditor = window.ReportsFlowEditor;
     const SVG = 'http://www.w3.org/2000/svg';
 
@@ -34,6 +36,8 @@
         string: '#60a5fa', number: '#c084fc', boolean: '#facc15', date: '#fb923c', datetime: '#fb923c',
         object: '#9ca3af', array: '#2dd4bf', geometry: '#4ade80'
     };
+
+    const RUN_STATUS = { COMPLETED: 'Completed', SKIPPED: 'Skipped', FAILED: 'Failed', TIMED_OUT: 'Timed out' };
 
     /** What survives a re-render: camera, selection, palette filter, open panels. */
     const view = {
@@ -164,13 +168,13 @@
         const list = [];
         model.forEach((node) => {
             const v = byId[node.block];
-            if (!v) { list.push({ node: node.id, text: 'block ' + node.block + ' is not available to you' }); return; }
-            if (!v.usable) list.push({ node: node.id, text: v.definition.name + ' is not released or has no data yet' });
+            if (!v) { list.push({ node: node.id, text: t('block {block} is not available to you', { block: node.block }) }); return; }
+            if (!v.usable) list.push({ node: node.id, text: t('{block} is not released or has no data yet', { block: t(v.definition.name) }) });
             v.definition.inputs.filter((p) => p.required && !node.bindings[p.name]).forEach((p) => {
-                list.push({ node: node.id, port: p.name, text: node.id + '.' + p.name + ' is required and not connected' });
+                list.push({ node: node.id, port: p.name, text: t('{port} is required and not connected', { port: node.id + '.' + p.name }) });
             });
         });
-        if (executionOrder(model).length < model.length) list.push({ text: 'the flow has a cycle' });
+        if (executionOrder(model).length < model.length) list.push({ text: t('the flow has a cycle') });
         return list;
     }
 
@@ -302,37 +306,37 @@
         return el('div.fg-toolbar', null,
             toggle,
             el('span.fg-sep'),
-            ctx.readOnly ? null : el('button.icon', { title: 'Put every node in columns by dependency', onclick: () => { autoLayout(model, ctx, byId, true); view.fitPending = true; ctx.onDirty(); rerender(container, model, ctx); } }, 'Auto layout'),
-            el('button.icon', { title: 'Show the whole flow', onclick: () => { view.fitPending = true; rerender(container, model, ctx); } }, 'Fit'),
-            el('button.icon', { title: 'Zoom out', onclick: () => zoom(1 / 1.2) }, '-'),
+            ctx.readOnly ? null : el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Put every node in columns by dependency'), onclick: () => { autoLayout(model, ctx, byId, true); view.fitPending = true; ctx.onDirty(); rerender(container, model, ctx); } }, t('Auto layout')),
+            el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Show the whole flow'), onclick: () => { view.fitPending = true; rerender(container, model, ctx); } }, t('Fit')),
+            el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Zoom out'), onclick: () => zoom(1 / 1.2) }, '-'),
             el('span.fg-zoom', null, Math.round(view.scale * 100) + '%'),
-            el('button.icon', { title: 'Zoom in', onclick: () => zoom(1.2) }, '+'),
-            el('button.icon', { title: 'Use the whole window', onclick: () => { view.fullscreen = !view.fullscreen; view.fitPending = true; rerender(container, model, ctx); } },
-                view.fullscreen ? 'Exit full screen' : 'Full screen'),
+            el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Zoom in'), onclick: () => zoom(1.2) }, '+'),
+            el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { title: t('Use the whole window'), onclick: () => { view.fullscreen = !view.fullscreen; view.fitPending = true; rerender(container, model, ctx); } },
+                view.fullscreen ? t('Exit full screen') : t('Full screen')),
             el('span.fg-status', null,
-                el('span.chip', null, model.length + ' node(s)'),
-                order.length === model.length ? null : el('span.chip.error', null, 'cycle'),
+                el('span.isp-chip', null, t(model.length === 1 ? '{n} node' : '{n} nodes', { n: model.length })),
+                order.length === model.length ? null : el('span.isp-chip.err', null, t('cycle')),
                 issues.length
-                    ? el('span.chip.warn', { title: issues.map((i) => i.text).join('\n') }, issues.length + ' to fix')
-                    : (model.length ? el('span.chip.ok', null, 'ready to run') : null),
-                ctx.readOnly ? el('span.chip', { title: 'Published versions do not change: create a new draft to edit' }, 'read-only') : null),
-            el('button.btn-secondary.fg-help-btn', { onclick: () => { view.help = !view.help; rerender(container, model, ctx); } }, 'How flows work'));
+                    ? el('span.isp-chip.warn', { title: issues.map((i) => i.text).join('\n') }, t('{n} to fix', { n: issues.length }))
+                    : (model.length ? el('span.isp-chip.ok', null, t('ready to run')) : null),
+                ctx.readOnly ? el('span.isp-chip', { title: t('Published versions do not change: create a new draft to edit') }, t('read-only')) : null),
+            el('button.isp-btn.isp-btn-sm.fg-help-btn', { onclick: () => { view.help = !view.help; rerender(container, model, ctx); } }, t('How flows work')));
     }
 
     // ------------------------------------------------------------------ palette
 
     function palette(container, model, ctx, byId) {
         const box = el('div.fg-palette');
-        const search = el('input', {
-            placeholder: 'Search blocks...', value: view.query,
+        const search = el('input.isp-input', {
+            placeholder: t('Search blocks...'), value: view.query,
             oninput: (e) => { view.query = e.target.value; fill(); }
         });
         const list = el('div.fg-palette-list');
-        box.appendChild(el('div.fg-palette-head', null, el('div.editor-label', null, 'Blocks'), search));
+        box.appendChild(el('div.fg-palette-head', null, el('div.editor-label', null, t('Blocks')), search));
         box.appendChild(list);
         box.appendChild(el('div.fg-palette-foot', null,
-            ctx.readOnly ? 'Read-only version: browse the blocks, editing needs a draft.'
-                : 'Drag a block to the canvas, or double-click it. Click to read about it.'));
+            ctx.readOnly ? t('Read-only version: browse the blocks, editing needs a draft.')
+                : t('Drag a block to the canvas, or double-click it. Click to read about it.')));
 
         function fill() {
             clear(list);
@@ -340,13 +344,13 @@
             const groups = {};
             ctx.blocks.forEach((v) => {
                 const d = v.definition;
-                const text = (d.id + ' ' + d.name + ' ' + (d.description || '') + ' ' + ((v.docs && v.docs.summary) || '')).toLowerCase();
+                const text = [d.id, d.name, d.description, v.docs && v.docs.summary].filter(Boolean).map((x) => x + ' ' + t(x)).join(' ').toLowerCase();
                 if (q && !text.includes(q)) return;
-                const category = (v.docs && v.docs.category) || 'Other';
+                const category = t((v.docs && v.docs.category) || 'Other');
                 (groups[category] = groups[category] || []).push(v);
             });
-            const names = Object.keys(groups).sort();
-            if (!names.length) list.appendChild(el('div.muted', null, ctx.blocks.length ? 'No block matches.' : 'No block is available to you yet.'));
+            const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, window.I18N.tag));
+            if (!names.length) list.appendChild(el('div.muted', null, ctx.blocks.length ? t('No block matches.') : t('No block is available to you yet.')));
             names.forEach((category) => {
                 list.appendChild(el('div.fg-group', null, category));
                 groups[category].forEach((v) => list.appendChild(paletteCard(v)));
@@ -359,17 +363,17 @@
             const selected = view.selected && view.selected.kind === 'block' && view.selected.id === d.id;
             const card = el('div.fg-card' + (selected ? '.selected' : '') + (v.usable ? '' : '.unusable'), {
                 draggable: canAdd ? 'true' : null,
-                title: canAdd ? 'Drag to the canvas' : (v.usable ? '' : 'Not released or without data: it cannot be used yet'),
+                title: canAdd ? t('Drag to the canvas') : (v.usable ? '' : t('Not released or without data: it cannot be used yet')),
                 onclick: () => { view.selected = { kind: 'block', id: d.id }; rerender(container, model, ctx); },
                 ondblclick: () => { if (canAdd) addNode(d.id, model, ctx, byId, null); },
                 ondragstart: (e) => { e.dataTransfer.setData('text/x-reports-block', d.id); e.dataTransfer.effectAllowed = 'copy'; }
             },
-                el('div.fg-card-title', null, d.name, v.usable ? null : el('span.chip.warn', null, 'unusable')),
-                el('div.fg-card-summary', null, (v.docs && v.docs.summary) || d.description || ''),
+                el('div.fg-card-title', null, t(d.name), v.usable ? null : el('span.isp-chip.warn', null, t('unusable'))),
+                el('div.fg-card-summary', null, t((v.docs && v.docs.summary) || d.description || '')),
                 el('div.fg-card-ports', null,
-                    d.inputs.map((p) => typeDot(p.type, 'in: ' + p.name + ' (' + p.type + ')')),
-                    el('span.fg-arrow', null, 'to'),
-                    d.outputs.map((p) => typeDot(p.type, 'out: ' + p.name + ' (' + p.type + ')'))));
+                    d.inputs.map((p) => typeDot(p.type, t('in') + ': ' + p.name + ' (' + t(p.type) + ')')),
+                    el('span.fg-arrow', null, t('to')),
+                    d.outputs.map((p) => typeDot(p.type, t('out') + ': ' + p.name + ' (' + t(p.type) + ')'))));
             return card;
         }
 
@@ -378,7 +382,7 @@
     }
 
     function typeDot(type, title) {
-        return el('span.fg-type-dot', { style: 'background:' + (TYPE_COLORS[type] || '#888'), title: title || type });
+        return el('span.fg-type-dot', { style: 'background:' + (TYPE_COLORS[type] || '#888'), title: title || t(type) });
     }
 
     // ------------------------------------------------------------------ canvas
@@ -407,11 +411,11 @@
             this.applyCamera();
             if (!model.length) {
                 this.stage.appendChild(el('div.fg-empty', null,
-                    el('strong', null, ctx.readOnly ? 'This version has no node.' : 'Start your flow'),
-                    el('div', null, '1. Declare what the reader types in the Inputs tab (e.g. codImovel).'),
-                    el('div', null, '2. Drag a block from the left (or double-click it).'),
-                    el('div', null, '3. Drag from an output dot (right) to an input dot (left) of the same color.'),
-                    el('div', null, '4. Use the outputs in the Template tab as {{node.output}}.')));
+                    el('strong', null, ctx.readOnly ? t('This version has no node.') : t('Start your flow')),
+                    el('div', null, '1. ' + t('Declare what the reader types in the Inputs tab (e.g. codImovel).')),
+                    el('div', null, '2. ' + t('Drag a block from the left (or double-click it).')),
+                    el('div', null, '3. ' + t('Drag from an output dot (right) to an input dot (left) of the same color.')),
+                    el('div', null, '4. ' + t('Use the outputs in the Template tab as {{node.output}}.'))));
             }
             // Fit once the stage has a size (the tab may be hidden at render time).
             const fitWhenVisible = () => {
@@ -459,13 +463,13 @@
         inputsNode() {
             const { ctx } = this;
             const box = el('div.fg-node.fg-inputs', { style: this.place(view.inputsPos), 'data-drag': INPUTS },
-                el('div.fg-head', null, el('span.fg-title', null, 'Report inputs')),
-                el('div.fg-meta', null, 'what the reader types when running'),
-                el('div.fg-label', null, 'Outputs'),
-                ctx.inputs.length ? ctx.inputs.map((input) => el('div.fg-port.out', { title: (input.label || input.name) + ' (' + input.type + ')' },
-                    el('span.fg-port-name', null, input.name), el('span.fg-port-type', null, input.type),
+                el('div.fg-head', null, el('span.fg-title', null, t('Report inputs'))),
+                el('div.fg-meta', null, t('what the reader types when running')),
+                el('div.fg-label', null, t('Outputs')),
+                ctx.inputs.length ? ctx.inputs.map((input) => el('div.fg-port.out', { title: (input.label || input.name) + ' (' + t(input.type) + ')' },
+                    el('span.fg-port-name', null, input.name), el('span.fg-port-type', null, t(input.type)),
                     this.dot('out', INPUTS, input.name, input.type)))
-                    : el('div.fg-port.fg-port-empty', null, 'none: add them in the Inputs tab'));
+                    : el('div.fg-port.fg-port-empty', null, t('none: add them in the Inputs tab')));
             return box;
         }
 
@@ -480,41 +484,41 @@
             const classes = 'div.fg-node' + (selected ? '.selected' : '') + (!v ? '.missing' : !v.usable ? '.unusable' : '')
                 + (unbound ? '.incomplete' : '') + (run ? (run.status === 'COMPLETED' ? '.ran-ok' : run.status === 'SKIPPED' ? '.ran-skipped' : '.ran-failed') : '');
             const box = el(classes, { style: this.place(node.position), 'data-node': node.id, 'data-drag': node.id },
-                el('div.fg-head', { title: d ? d.description : node.block },
-                    el('span.fg-order', { title: 'Execution order' }, order ? String(order) : '!'),
-                    el('span.fg-title', null, d ? d.name : node.block),
-                    run ? el('span.fg-run.' + (run.status === 'COMPLETED' ? 'ok' : run.status === 'SKIPPED' ? 'skipped' : 'failed'),
-                        { title: run.status + (run.error ? ': ' + run.error : '') },
-                        run.status === 'COMPLETED' ? run.durationMs + ' ms' : run.status === 'SKIPPED' ? 'skipped' : 'failed') : null),
-                el('div.fg-meta', null, el('code', null, node.id), ' ', d ? d.id + ' ' + d.version : 'unavailable', node.optional ? ' · optional' : ''));
+                el('div.fg-head', { title: d ? t(d.description) : node.block },
+                    el('span.fg-order', { title: t('Execution order') }, order ? String(order) : '!'),
+                    el('span.fg-title', null, d ? t(d.name) : node.block),
+                    run ? el('span.fg-run.' + (run.status === 'COMPLETED' ? 'ok' : run.status === 'SKIPPED' ? t('skipped') : t('failed')),
+                        { title: t(RUN_STATUS[run.status] || run.status) + (run.error ? ': ' + server(run.error) : '') },
+                        run.status === 'COMPLETED' ? run.durationMs + ' ms' : run.status === 'SKIPPED' ? t('skipped') : t('failed')) : null),
+                el('div.fg-meta', null, el('code', null, node.id), ' ', d ? d.id + ' ' + d.version : t('unavailable'), node.optional ? ' · ' + t('optional') : ''));
             if (!d) {
-                box.appendChild(el('div.fg-port.fg-port-empty', null, 'Block not available to you'));
-                box.appendChild(el('div.fg-port.fg-port-empty', null, 'Release it to run this flow'));
+                box.appendChild(el('div.fg-port.fg-port-empty', null, t('Block not available to you')));
+                box.appendChild(el('div.fg-port.fg-port-empty', null, t('Release it to run this flow')));
                 return box;
             }
-            box.appendChild(el('div.fg-label', null, 'Inputs'));
-            if (!d.inputs.length) box.appendChild(el('div.fg-port.fg-port-empty', null, 'no input'));
+            box.appendChild(el('div.fg-label', null, t('Inputs')));
+            if (!d.inputs.length) box.appendChild(el('div.fg-port.fg-port-empty', null, t('no input')));
             d.inputs.forEach((port) => {
                 const b = node.bindings[port.name];
                 const fixed = b && b.kind === 'fixed';
-                box.appendChild(el('div.fg-port.in' + (port.required && !b ? '.missing' : ''), { title: port.description || '' },
+                box.appendChild(el('div.fg-port.in' + (port.required && !b ? '.missing' : ''), { title: t(port.description || '') },
                     this.dot('in', node.id, port.name, port.type, !!b && !fixed),
                     el('span.fg-port-name', null, port.name, port.required ? el('span.req', null, '*') : null),
-                    fixed ? el('span.fg-fixed', { title: 'fixed value' }, '= ' + short(b.value)) : el('span.fg-port-type', null, port.type)));
+                    fixed ? el('span.fg-fixed', { title: t('fixed value') }, '= ' + short(b.value)) : el('span.fg-port-type', null, t(port.type))));
             });
-            box.appendChild(el('div.fg-label', null, 'Outputs'));
-            if (!d.outputs.length) box.appendChild(el('div.fg-port.fg-port-empty', null, 'no output'));
+            box.appendChild(el('div.fg-label', null, t('Outputs')));
+            if (!d.outputs.length) box.appendChild(el('div.fg-port.fg-port-empty', null, t('no output')));
             const outputs = visibleOutputs(node, d, model);
             outputs.list.forEach((port) => {
-                box.appendChild(el('div.fg-port.out', { title: port.description || '' },
-                    el('span.fg-port-name', null, port.name), el('span.fg-port-type', null, port.type),
+                box.appendChild(el('div.fg-port.out', { title: t(port.description || '') },
+                    el('span.fg-port-name', null, port.name), el('span.fg-port-type', null, t(port.type)),
                     this.dot('out', node.id, port.name, port.type)));
             });
             if (outputs.toggle) {
                 box.appendChild(el('div.fg-port.fg-more', {
                     'data-toggle': node.id,
-                    title: outputs.hidden ? 'Show every output of this block' : 'Show only the connected outputs'
-                }, outputs.hidden ? '+ ' + outputs.hidden + ' more outputs' : 'show fewer outputs'));
+                    title: outputs.hidden ? t('Show every output of this block') : t('Show only the connected outputs')
+                }, outputs.hidden ? t('+ {n} more outputs', { n: outputs.hidden }) : t('show fewer outputs')));
             }
             return box;
         }
@@ -528,7 +532,7 @@
                 style: '--dot:' + (TYPE_COLORS[type] || '#888'),
                 'data-port': kind + ':' + nodeId + '.' + port,
                 'data-type': type,
-                title: kind === 'out' ? 'Drag to an input of type ' + type : (bound ? 'Drag to reconnect' : 'Connect an output of type ' + type)
+                title: kind === 'out' ? t('Drag to an input of type {type}', { type: t(type) }) : (bound ? 'Drag to reconnect' : t('Connect an output of type {type}', { type: t(type) }))
             });
         }
 
@@ -550,7 +554,7 @@
                     rerender(this.container, model, ctx);
                 });
                 const title = document.createElementNS(SVG, 'title');
-                title.textContent = w.from.node + '.' + w.from.port + ' to ' + key;
+                title.textContent = w.from.node + '.' + w.from.port + ' ' + t('to') + ' ' + key;
                 hit.appendChild(title);
                 svg.appendChild(hit);
                 const line = path(d, 'fg-wire' + (selected ? ' selected' : ''));
@@ -795,12 +799,12 @@
             box.appendChild(wireInspector(sel.to, model, ctx, byId));
         } else if (sel && sel.kind === 'block' && byId[sel.id]) {
             const v = byId[sel.id];
-            box.appendChild(el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, 'Block'), el('h3', null, v.definition.name),
+            box.appendChild(el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, t('Block')), el('h3', null, t(v.definition.name)),
                 el('code', null, v.definition.id + ' ' + v.definition.version)));
             if (!ctx.readOnly && v.usable) {
-                box.appendChild(el('button.btn.full', { onclick: () => addNode(v.definition.id, model, ctx, byId, null) }, 'Add to flow'));
+                box.appendChild(el('button.isp-btn.full', { onclick: () => addNode(v.definition.id, model, ctx, byId, null) }, t('Add to flow')));
             } else if (!v.usable) {
-                box.appendChild(el('p.fg-warn', null, 'This block is not released or its data is not in the catalog yet: an admin releases it in Blocks.'));
+                box.appendChild(el('p.fg-warn', null, t('This block is not released or its data is not in the catalog yet: an admin releases it in Blocks.')));
             }
             box.appendChild(portsTable(v.definition, null));
             box.appendChild(docsPanel(v, 'node'));
@@ -813,21 +817,21 @@
         const order = executionOrder(model);
         const issues = problems(model, ctx, byId);
         return el('div', null,
-            el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, 'Flow'), el('h3', null, 'Overview')),
-            el('p.muted', null, 'Click a node or a wire to see its details, or a block on the left to read about it.'),
-            el('div.editor-label', null, 'Execution order'),
+            el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, t('Flow')), el('h3', null, t('Overview'))),
+            el('p.muted', null, t('Click a node or a wire to see its details, or a block on the left to read about it.')),
+            el('div.editor-label', null, t('Execution order')),
             order.length ? el('ol.fg-order-list', null, order.map((id) => {
                 const n = model.find((x) => x.id === id);
                 const v = byId[n.block];
                 return el('li', null, el('a', { href: '#', onclick: (e) => { e.preventDefault(); view.selected = { kind: 'node', id }; rerender(e.target.closest('.fg').parentNode, model, ctx); } },
-                    el('code', null, id)), ' ', el('span.muted', null, v ? v.definition.name : n.block));
-            })) : el('p.muted', null, 'No node yet.'),
-            el('div.editor-label', null, 'To fix'),
+                    el('code', null, id)), ' ', el('span.muted', null, v ? t(v.definition.name) : n.block));
+            })) : el('p.muted', null, t('No node yet.')),
+            el('div.editor-label', null, t('To fix')),
             issues.length ? el('ul.fg-issues', null, issues.map((i) => el('li', null, i.text)))
-                : el('p.fg-ok', null, model.length ? 'Nothing: every required input is connected.' : 'Add a node to start.'),
-            el('div.editor-label', null, 'Port colors'),
-            el('div.fg-legend', null, Object.entries(TYPE_COLORS).filter(([t]) => t !== 'datetime').map(([t]) => el('span', null, typeDot(t), ' ', t))),
-            el('p.hint', null, 'A wire only joins an output and an input of the same color (type). Nodes with no wire between them may run in any order; a wire makes the source run first.'));
+                : el('p.fg-ok', null, model.length ? t('Nothing: every required input is connected.') : t('Add a node to start.')),
+            el('div.editor-label', null, t('Port colors')),
+            el('div.fg-legend', null, Object.entries(TYPE_COLORS).filter(([type]) => type !== 'datetime').map(([type]) => el('span', null, typeDot(type), ' ', t(type)))),
+            el('p.hint', null, t('A wire only joins an output and an input of the same color (type). Nodes with no wire between them may run in any order; a wire makes the source run first.')));
     }
 
     function nodeInspector(node, container, model, ctx, byId) {
@@ -835,12 +839,12 @@
         const d = v && v.definition;
         const box = el('div');
         box.appendChild(el('div.fg-insp-head', null,
-            el('div.fg-insp-kicker', null, 'Node ' + (executionOrder(model).indexOf(node.id) + 1)),
-            el('h3', null, d ? d.name : node.block),
-            el('code', null, d ? d.id + ' ' + d.version : 'unavailable')));
-        const idInput = el('input.node-id', {
+            el('div.fg-insp-kicker', null, t('Node {n}', { n: executionOrder(model).indexOf(node.id) + 1 })),
+            el('h3', null, d ? t(d.name) : node.block),
+            el('code', null, d ? d.id + ' ' + d.version : t('unavailable'))));
+        const idInput = el('input.isp-input.node-id', {
             value: node.id, disabled: ctx.readOnly,
-            title: 'The node id is the namespace of its outputs in the template',
+            title: t('The node id is the namespace of its outputs in the template'),
             onchange: (e) => {
                 const next = e.target.value.trim();
                 if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(next) || next === INPUTS || next === 'report' || model.some((n) => n !== node && n.id === next)) {
@@ -855,42 +859,42 @@
                 ctx.onChange();
             }
         });
-        box.appendChild(el('div.field', null, el('label', null, 'Node id (letters, digits, _)'), idInput));
+        box.appendChild(el('div.field', null, el('label', null, t('Node id (letters, digits, _)')), idInput));
         box.appendChild(FlowEditor.optionalToggle(node, ctx));
         if (!ctx.readOnly) {
             box.appendChild(el('div.row', null,
-                el('button.btn-secondary', { onclick: () => removeNode(node.id, model, ctx) }, 'Remove node')));
+                el('button.isp-btn.isp-btn-sm', { onclick: () => removeNode(node.id, model, ctx) }, t('Remove node'))));
         }
         if (!d) {
-            box.appendChild(el('p.fg-warn', null, 'Block ' + node.block + ' is not available to you: it must be released, with data in the catalog, before this flow runs.'));
+            box.appendChild(el('p.fg-warn', null, t('Block {block} is not available to you: it must be released, with data in the catalog, before this flow runs.', { block: node.block })));
             return box;
         }
-        if (!v.usable) box.appendChild(el('p.fg-warn', null, 'Not usable yet: an admin must release it, and its data must be in the catalog.'));
+        if (!v.usable) box.appendChild(el('p.fg-warn', null, t('Not usable yet: an admin must release it, and its data must be in the catalog.')));
 
         const run = lastRunOf(ctx, node.id);
         if (run) {
-            box.appendChild(el('div.editor-label', null, 'Last run'));
+            box.appendChild(el('div.editor-label', null, t('Last run')));
             box.appendChild(el('div.fg-run-box.' + (run.status === 'COMPLETED' ? 'ok' : 'failed'), null,
-                el('div', null, el('strong', null, run.status), ' in ', run.durationMs + ' ms'),
-                run.error ? el('div.error-text', null, run.error) : el('pre.fg-json', null, previewJson(run.outputs))));
+                el('div', null, el('strong', null, t(RUN_STATUS[run.status] || run.status)), ' - ', run.durationMs + ' ms'),
+                run.error ? el('div.error-text', null, server(run.error)) : el('pre.fg-json', null, previewJson(run.outputs))));
         }
 
-        box.appendChild(el('div.editor-label', null, 'Inputs: where each value comes from'));
+        box.appendChild(el('div.editor-label', null, t('Inputs: where each value comes from')));
         const ports = el('div.fg-insp-ports');
-        if (!d.inputs.length) ports.appendChild(el('div.muted', null, 'This block has no inputs.'));
+        if (!d.inputs.length) ports.appendChild(el('div.muted', null, t('This block has no inputs.')));
         d.inputs.forEach((port) => {
             ports.appendChild(FlowEditor.portRow(node, port, model, ctx, blocksIdToDefinition(byId)));
-            if (port.description) ports.appendChild(el('div.fg-port-desc', null, port.description));
+            if (port.description) ports.appendChild(el('div.fg-port-desc', null, t(port.description)));
         });
         box.appendChild(ports);
 
-        box.appendChild(el('div.editor-label', null, 'Outputs: click to copy the template variable'));
+        box.appendChild(el('div.editor-label', null, t('Outputs: click to copy the template variable')));
         box.appendChild(el('div.fg-outputs', null, d.outputs.map((o) => {
             const variable = '{{' + node.id + '.' + o.name + '}}';
             return el('div.fg-output', null,
-                el('button.variable', { title: 'Copy ' + variable, onclick: (e) => copy(variable, e.currentTarget) },
-                    el('code', null, variable), el('span.type', null, o.type)),
-                o.description ? el('div.fg-port-desc', null, o.description) : null);
+                el('button.variable', { title: t('Copy {name}', { name: variable }), onclick: (e) => copy(variable, e.currentTarget) },
+                    el('code', null, variable), el('span.type', null, t(o.type))),
+                o.description ? el('div.fg-port-desc', null, t(o.description)) : null);
         })));
         box.appendChild(docsPanel(v, node.id));
         return box;
@@ -904,56 +908,56 @@
 
     function wireInspector(to, model, ctx, byId) {
         const w = wires(model, byId).find((x) => x.to.node + '.' + x.to.port === to);
-        const box = el('div', null, el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, 'Connection'), el('h3', null, 'Wire')));
-        if (!w) return el('div.muted', null, 'This connection no longer exists.');
+        const box = el('div', null, el('div.fg-insp-head', null, el('div.fg-insp-kicker', null, t('Connection')), el('h3', null, t('Wire'))));
+        if (!w) return el('div.muted', null, t('This connection no longer exists.'));
         box.appendChild(el('div.fg-wire-desc', null,
-            el('div', null, el('span.muted', null, 'from '), el('code', null, w.from.node + '.' + w.from.port)),
-            el('div', null, el('span.muted', null, 'to '), el('code', null, w.to.node + '.' + w.to.port)),
-            el('div', null, el('span.muted', null, 'type '), typeDot(w.type), ' ', w.type || '?')));
-        box.appendChild(el('p.hint', null, 'The value produced by the source is passed, unchanged, to the target when the flow runs; the source node runs first.'));
-        if (!ctx.readOnly) box.appendChild(el('button.btn-secondary', { onclick: () => removeWire(to, model, ctx) }, 'Remove connection'));
+            el('div', null, el('span.muted', null, t('from') + ' '), el('code', null, w.from.node + '.' + w.from.port)),
+            el('div', null, el('span.muted', null, t('to') + ' '), el('code', null, w.to.node + '.' + w.to.port)),
+            el('div', null, el('span.muted', null, t('type') + ' '), typeDot(w.type), ' ', t(w.type || '?'))));
+        box.appendChild(el('p.hint', null, t('The value produced by the source is passed, unchanged, to the target when the flow runs; the source node runs first.')));
+        if (!ctx.readOnly) box.appendChild(el('button.isp-btn.isp-btn-sm', { onclick: () => removeWire(to, model, ctx) }, t('Remove connection')));
         return box;
     }
 
     function portsTable(d, nodeId) {
         const name = (p) => (nodeId ? nodeId + '.' : '') + p.name;
         return el('div.fg-ports-table', null,
-            el('div.editor-label', null, 'Inputs'),
-            d.inputs.length ? d.inputs.map((p) => el('div.fg-port-line', null, typeDot(p.type), el('code', null, name(p)), el('span.type', null, p.type),
-                p.required ? el('span.req', null, ' required') : el('span.muted', null, ' optional'),
-                p.description ? el('div.fg-port-desc', null, p.description) : null)) : el('div.muted', null, 'none'),
-            el('div.editor-label', null, 'Outputs'),
-            d.outputs.map((p) => el('div.fg-port-line', null, typeDot(p.type), el('code', null, name(p)), el('span.type', null, p.type),
-                p.description ? el('div.fg-port-desc', null, p.description) : null)));
+            el('div.editor-label', null, t('Inputs')),
+            d.inputs.length ? d.inputs.map((p) => el('div.fg-port-line', null, typeDot(p.type), el('code', null, name(p)), el('span.type', null, t(p.type)),
+                p.required ? el('span.req', null, ' ' + t('required')) : el('span.muted', null, ' ' + t('optional')),
+                p.description ? el('div.fg-port-desc', null, t(p.description)) : null)) : el('div.muted', null, t('none')),
+            el('div.editor-label', null, t('Outputs')),
+            d.outputs.map((p) => el('div.fg-port-line', null, typeDot(p.type), el('code', null, name(p)), el('span.type', null, t(p.type)),
+                p.description ? el('div.fg-port-desc', null, t(p.description)) : null)));
     }
 
     /** The Block documentation: what it answers, how it works, wiring tips, caveats, source, example. */
     function docsPanel(v, nodeId) {
         const docs = v.docs || {};
         const box = el('div.fg-docs');
-        if (docs.summary) box.appendChild(el('p.fg-summary', null, docs.summary));
+        if (docs.summary) box.appendChild(el('p.fg-summary', null, t(docs.summary)));
         if (docs.howItWorks && docs.howItWorks.length) {
-            box.appendChild(el('div.editor-label', null, 'How it works'));
-            box.appendChild(el('ol', null, docs.howItWorks.map((t) => el('li', null, t))));
+            box.appendChild(el('div.editor-label', null, t('How it works')));
+            box.appendChild(el('ol', null, docs.howItWorks.map((x) => el('li', null, t(x)))));
         }
         if (docs.connect && docs.connect.length) {
-            box.appendChild(el('div.editor-label', null, 'How to connect it'));
-            box.appendChild(el('ul', null, docs.connect.map((t) => el('li', null, t))));
+            box.appendChild(el('div.editor-label', null, t('How to connect it')));
+            box.appendChild(el('ul', null, docs.connect.map((x) => el('li', null, t(x)))));
         }
         if (docs.limitations && docs.limitations.length) {
-            box.appendChild(el('div.editor-label', null, 'Limitations'));
-            box.appendChild(el('ul.fg-limits', null, docs.limitations.map((t) => el('li', null, t))));
+            box.appendChild(el('div.editor-label', null, t('Limitations')));
+            box.appendChild(el('ul.fg-limits', null, docs.limitations.map((x) => el('li', null, t(x)))));
         }
         if (docs.source) {
-            box.appendChild(el('div.editor-label', null, 'Data source'));
-            box.appendChild(el('p.muted', null, docs.source));
+            box.appendChild(el('div.editor-label', null, t('Data source')));
+            box.appendChild(el('p.muted', null, t(docs.source)));
         }
         if (docs.example) {
             const example = docs.example.split('<node>').join(nodeId || 'node');
-            box.appendChild(el('div.editor-label', null, 'Template example'));
-            box.appendChild(el('pre.fg-example', { title: 'Click to copy', onclick: (e) => copy(example, e.currentTarget) }, example));
+            box.appendChild(el('div.editor-label', null, t('Template example')));
+            box.appendChild(el('pre.fg-example', { title: t('Click to copy'), onclick: (e) => copy(example, e.currentTarget) }, example));
         }
-        if (!box.childNodes.length) box.appendChild(el('p.muted', null, v.definition.description || 'No documentation.'));
+        if (!box.childNodes.length) box.appendChild(el('p.muted', null, t(v.definition.description || 'No documentation.')));
         return box;
     }
 
@@ -965,9 +969,9 @@
     /** Outputs of a run, readable: long strings (images) cut, lists shortened. */
     function previewJson(value) {
         const text = JSON.stringify(value, (k, v) => {
-            if (typeof v === 'string' && v.startsWith('data:image/')) return '[image ' + Math.round(v.length / 1024) + ' KB]';
+            if (typeof v === 'string' && v.startsWith('data:image/')) return '[' + t('image') + ' ' + Math.round(v.length / 1024) + ' KB]';
             if (typeof v === 'string' && v.length > 80) return v.slice(0, 80) + '...';
-            if (Array.isArray(v) && v.length > 3) return v.slice(0, 3).concat(['... ' + (v.length - 3) + ' more']);
+            if (Array.isArray(v) && v.length > 3) return v.slice(0, 3).concat(['... ' + t('{n} more', { n: v.length - 3 })]);
             return v;
         }, 2) || '';
         return text.length > 2500 ? text.slice(0, 2500) + '\n...' : text;
@@ -979,28 +983,28 @@
         const close = () => { view.help = false; rerender(container, model, ctx); };
         return el('div.fg-help', { onclick: (e) => { if (e.target.classList.contains('fg-help')) close(); } },
             el('div.fg-help-card', null,
-                el('div.fg-help-top', null, el('h3', null, 'How a flow works'), el('button.icon', { onclick: close }, 'Close')),
+                el('div.fg-help-top', null, el('h3', null, t('How a flow works')), el('button.isp-btn.isp-btn-sm.isp-btn-ghost', { onclick: close }, t('Close'))),
                 el('div.fg-steps', null,
-                    step('1', 'Inputs', 'What the reader types when running the report (Inputs tab), e.g. the CAR code. They appear as the "Report inputs" box, on the left.'),
-                    step('2', 'Blocks', 'Each box is a Block: it reads one dataset (CAR, BR Geo, Satellite Hub...) or computes something, and produces typed outputs. Pick them from the palette; click one to read what it does and what it cannot tell.'),
-                    step('3', 'Wires', 'Drag from an output dot (right side) to an input dot (left side). Colors are types: a wire only joins the same color. Example: car-property-geometry.geometry (green) feeds the geometry of every BR Geo block.'),
-                    step('4', 'Order', 'The number on each box is the execution order. A wire makes its source run first; boxes with no wire between them keep the order you added them.'),
-                    step('5', 'Template', 'Every output becomes a variable: {{node.output}}. Copy it from the inspector and use it in the Template tab; lists repeat with {{#node.list}}...{{/node.list}}.'),
-                    step('6', 'Test', 'Run a Preview: each box then shows how long it took or why it failed, and the inspector shows what it returned.')),
-                el('div.editor-label', null, 'Tips'),
+                    step('1', t('Inputs'), t('What the reader types when running the report (Inputs tab), e.g. the CAR code. They appear as the "Report inputs" box, on the left.')),
+                    step('2', t('Blocks'), t('Each box is a Block: it reads one dataset (CAR, BR Geo, Satellite Hub...) or computes something, and produces typed outputs. Pick them from the palette; click one to read what it does and what it cannot tell.')),
+                    step('3', t('Wires'), t('Drag from an output dot (right side) to an input dot (left side). Colors are types: a wire only joins the same color. Example: car-property-geometry.geometry (green) feeds the geometry of every BR Geo block.')),
+                    step('4', t('Order'), t('The number on each box is the execution order. A wire makes its source run first; boxes with no wire between them keep the order you added them.')),
+                    step('5', t('Template'), t('Every output becomes a variable: {{node.output}}. Copy it from the inspector and use it in the Template tab; lists repeat with {{#node.list}}...{{/node.list}}.')),
+                    step('6', t('Test'), t('Run a Preview: each box then shows how long it took or why it failed, and the inspector shows what it returned.'))),
+                el('div.editor-label', null, t('Tips')),
                 el('ul', null,
-                    el('li', null, 'Inputs marked * are required; a box with an unconnected required input has a red border.'),
-                    el('li', null, 'An input can also take a fixed value (set it in the inspector), e.g. a start date for DETER alerts.'),
-                    el('li', null, 'Drag a connected input dot to move or remove its wire; select a box or wire and press Delete to remove it.'),
-                    el('li', null, 'Big blocks show only their connected outputs and the first few: click "+N more outputs" to see and wire the others.'),
-                    el('li', null, 'Mouse wheel zooms, dragging the background moves the canvas. Positions are saved with the draft.'),
-                    el('li', null, 'Only released blocks with data in the catalog can run: an admin releases them in the Blocks screen.')),
-                el('div.fg-legend', null, Object.entries(TYPE_COLORS).filter(([t]) => t !== 'datetime').map(([t]) => el('span', null, typeDot(t), ' ', t)))));
+                    el('li', null, t('Inputs marked * are required; a box with an unconnected required input has a red border.')),
+                    el('li', null, t('An input can also take a fixed value (set it in the inspector), e.g. a start date for DETER alerts.')),
+                    el('li', null, t('Drag a connected input dot to move or remove its wire; select a box or wire and press Delete to remove it.')),
+                    el('li', null, t('Big blocks show only their connected outputs and the first few: click "+N more outputs" to see and wire the others.')),
+                    el('li', null, t('Mouse wheel zooms, dragging the background moves the canvas. Positions are saved with the draft.')),
+                    el('li', null, t('Only released blocks with data in the catalog can run: an admin releases them in the Blocks screen.'))),
+                el('div.fg-legend', null, Object.entries(TYPE_COLORS).filter(([type]) => type !== 'datetime').map(([type]) => el('span', null, typeDot(type), ' ', t(type))))));
     }
 
     function step(number, title, text) {
         return el('div.fg-step', null, el('span.fg-step-num', null, number), el('div', null, el('strong', null, title), el('div.muted', null, text)));
     }
 
-    window.ReportsFlowGraph = { render, docsPanel, TYPE_COLORS };
+    window.ReportsFlowGraph = { render, docsPanel, RUN_STATUS };
 })();

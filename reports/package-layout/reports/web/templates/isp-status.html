@@ -1,17 +1,20 @@
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Status — Reports</title>
+    <title>Status - Reports</title>
+    <!-- Support kit served by the IS (back#1157): console capture; its floating button is off. -->
+    <script th:src="@{${pluginBasePath} + '/_is/support-kit.js'}" data-is-support-button="off" defer></script>
     <style>
-        body { background:#0d0d0d; color:#e8e8e8; font-family:system-ui,sans-serif; padding:32px; }
+        body { background:#0d141d; color:#dce3f0; font-family:system-ui,sans-serif; padding:32px; }
         .kv { margin-bottom: 8px; font-size: 14px; }
-        .k  { color: #6b6b6b; margin-right: 8px; }
+        .k  { color: #98a1b0; margin-right: 8px; }
     </style>
 </head>
 <body>
     <div class="kv"><span class="k">plugin:</span> reports</div>
+    <div class="kv"><span class="k">version:</span> <span th:text="${pluginVersion}">dev</span></div>
     <div class="kv"><span class="k">status:</span> <span th:text="${pluginStatus}">unknown</span></div>
-    <div class="kv"><span class="k">path:</span> <span th:text="${pluginPath}">—</span></div>
+    <div class="kv"><span class="k">path:</span> <span th:text="${pluginPath}">-</span></div>
 </body>
 </html>

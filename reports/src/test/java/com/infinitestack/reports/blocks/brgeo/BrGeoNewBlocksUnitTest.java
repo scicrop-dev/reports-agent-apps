@@ -91,12 +91,12 @@ class BrGeoNewBlocksUnitTest {
 
     @Test
     void censusStatusFollowsTheMethodology() {
-        assertEquals("dados_indisponiveis", BrGeoCensusEvidenceBlock.status(false, 0, 0, 0, null, 30));
-        assertEquals("trajeto_nao_encontrado", BrGeoCensusEvidenceBlock.status(true, 0, 0, 0, null, 30));
-        assertEquals("trajeto_interno", BrGeoCensusEvidenceBlock.status(true, 2, 1, 120.5, 0.0, 30));
-        assertEquals("trajeto_de_borda", BrGeoCensusEvidenceBlock.status(true, 1, 1, 0, 0.0, 30));
-        assertEquals("trajeto_de_borda", BrGeoCensusEvidenceBlock.status(true, 1, 0, 0, 12.0, 30));
-        assertEquals("trajeto_proximo", BrGeoCensusEvidenceBlock.status(true, 1, 0, 0, 240.0, 30));
+        assertEquals("dados_indisponiveis", BrGeoCensusEvidenceBlock.status(false, 0, 0, false, null, 30));
+        assertEquals("trajeto_nao_encontrado", BrGeoCensusEvidenceBlock.status(true, 0, 0, false, null, 30));
+        assertEquals("trajeto_interno", BrGeoCensusEvidenceBlock.status(true, 2, 1, true, 0.0, 30));
+        assertEquals("trajeto_de_borda", BrGeoCensusEvidenceBlock.status(true, 1, 1, false, 0.0, 30));
+        assertEquals("trajeto_de_borda", BrGeoCensusEvidenceBlock.status(true, 1, 0, false, 12.0, 30));
+        assertEquals("trajeto_proximo", BrGeoCensusEvidenceBlock.status(true, 1, 0, false, 240.0, 30));
     }
 
     // ---------------------------------------------------------------- PAM history
@@ -198,5 +198,20 @@ class BrGeoNewBlocksUnitTest {
                 "attributes", "{\"Ciclo\": \"Médio\"}"));
         assertEquals("Médio", cotton.get("cycle"));
         assertEquals(Map.of(), BrGeoZarcCultivarsBlock.attributes("not json"));
+    }
+
+    @Test
+    void aRouteLeavesTheEdgeStripOnlyWhenItGoesDeeperThanTheTolerance() {
+        // about 1.1 x 1.1 km, with the routes already cut by it
+        List<double[][]> edge = List.<double[][]>of(new double[][] {{-68, -10}, {-67.99, -10}, {-67.99, -9.99}, {-68, -9.99}, {-68, -10}});
+        double[][] middle = {{-68, -9.995}, {-67.99, -9.995}};
+        double[][] along20m = {{-68, -9.99018}, {-67.99, -9.99018}};
+        double[][] corner = {{-68, -9.9901}, {-67.9999, -9.99}};
+        assertTrue(EdgeStrip.leaves(List.<double[][]>of(middle), edge, 30));
+        assertTrue(EdgeStrip.leaves(List.<double[][]>of(corner, middle), edge, 500));
+        assertFalse(EdgeStrip.leaves(List.<double[][]>of(middle), edge, 600));
+        assertFalse(EdgeStrip.leaves(List.<double[][]>of(along20m, corner), edge, 30));
+        assertTrue(EdgeStrip.leaves(List.<double[][]>of(along20m), edge, 19));
+        assertFalse(EdgeStrip.leaves(List.<double[][]>of(), edge, 0));
     }
 }

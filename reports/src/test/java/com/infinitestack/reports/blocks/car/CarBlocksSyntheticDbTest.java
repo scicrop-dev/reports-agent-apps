@@ -1,12 +1,10 @@
 package com.infinitestack.reports.blocks.car;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -20,24 +18,15 @@ import com.infinitestack.reports.blocks.gis.GisAreas;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
- * The CAR Blocks against synthetic tables with the structure car-agent-app creates
- * ({@code skillslab/car-ingest/car_ingest/schema.py}, only the columns read) and the states its
- * loader leaves: versions closed on a change, a property removed from the SICAR (last version
- * closed on {@code removido_em}), feature sets closed and replaced, hydrography with no declared
- * area, rows set aside in {@code descartado}. Runs only with REPORTS_TEST_DB_URL (+ _USER,
- * _PASSWORD) on a disposable PostGIS, e.g.
- * {@code docker run -d --rm -p 55443:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4}. If any of
- * the CAR tables already exists it is skipped instead of touching them, and it drops what it created.
+ * The CAR Blocks against the tables car-agent-app creates, on PostGIS or Oracle ({@link AgentAppTestTables}),
+ * with the states its loader leaves: versions closed on a change, a property removed from the SICAR (last
+ * version closed on {@code removido_em}), feature sets closed and replaced, hydrography with no declared
+ * area, rows set aside in {@code descartado}. Runs only with REPORTS_TEST_DB_URL.
  */
 class CarBlocksSyntheticDbTest {
-
-    static final List<String> TABLES = List.of("car_agent_app_descartado", "car_agent_app_feicao", "car_agent_app_imovel_versao",
-            "car_agent_app_imovel_geometria", "car_agent_app_imovel", "car_agent_app_carga", "car_agent_app_municipio",
-            "car_agent_app_tema", "car_agent_app_camada", "car_agent_app_condicao", "car_agent_app_tipo_imovel",
-            "car_agent_app_status_cadastro");
 
     /** Active, two versions (the drawing grew), declared area far from the drawn one. */
     static final String ACTIVE = "MT-5107925-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -47,72 +36,27 @@ class CarBlocksSyntheticDbTest {
     static final String NEIGHBOUR = "MT-5107925-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
     static final String MISSING = "MT-5107925-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD";
 
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
-    static boolean created;
 
     @BeforeAll
-    static void createTables() {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
-        }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_status_cadastro (codigo varchar(2) PRIMARY KEY, descricao text NOT NULL)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_tipo_imovel (codigo varchar(3) PRIMARY KEY, descricao text NOT NULL)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_condicao (id smallserial PRIMARY KEY, descricao text NOT NULL UNIQUE)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_camada (codigo text PRIMARY KEY, nome text NOT NULL, ordem smallint NOT NULL)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_tema (codigo text PRIMARY KEY, nome text NOT NULL, camada text NOT NULL,"
-                + " agregado boolean NOT NULL DEFAULT false)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_municipio (cod_ibge integer PRIMARY KEY, nome text NOT NULL, uf varchar(2) NOT NULL,"
-                + " geom geometry(MultiPolygon, 4674))");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_carga (id bigserial PRIMARY KEY, uf varchar(2) NOT NULL, camada text NOT NULL,"
-                + " data_publicacao date NOT NULL, sha256 varchar(64) NOT NULL, bytes bigint NOT NULL,"
-                + " status text NOT NULL DEFAULT 'carregando' CHECK (status IN ('carregando', 'concluida', 'falhou')),"
-                + " iniciada_em timestamptz DEFAULT now(), concluida_em timestamptz, UNIQUE (uf, camada, data_publicacao))");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_imovel (id bigserial PRIMARY KEY, cod_imovel varchar(43) NOT NULL UNIQUE,"
-                + " uf varchar(2) GENERATED ALWAYS AS (left(cod_imovel, 2)) STORED,"
-                + " cod_municipio integer GENERATED ALWAYS AS (substr(cod_imovel, 4, 7)::integer) STORED,"
-                + " primeira_carga_id bigint NOT NULL, removido_em date)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_imovel_geometria (id bigserial PRIMARY KEY, imovel_id bigint NOT NULL,"
-                + " geom_hash varchar(32) NOT NULL, geom geometry(MultiPolygon, 4674) NOT NULL, area_calc_ha numeric(16,4),"
-                + " carga_id bigint NOT NULL, UNIQUE (imovel_id, geom_hash))");
-        jdbc.execute("CREATE INDEX idx_car_agent_app_imovel_geometria_geom ON gold.car_agent_app_imovel_geometria USING gist (geom)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_imovel_versao (id bigserial PRIMARY KEY, imovel_id bigint NOT NULL,"
-                + " cod_imovel varchar(43) NOT NULL, valido_de date NOT NULL, valido_ate date, ind_status varchar(2) NOT NULL,"
-                + " ind_tipo varchar(3) NOT NULL, condicao_id smallint, municipio_sicar text, mod_fiscal numeric(14,4),"
-                + " num_area numeric(16,4), dat_criacao date, dat_atualizacao date, geometria_id bigint NOT NULL,"
-                + " hash varchar(32) NOT NULL, carga_id bigint NOT NULL, UNIQUE (imovel_id, valido_de))");
-        jdbc.execute("CREATE UNIQUE INDEX idx_car_agent_app_imovel_versao_vigente ON gold.car_agent_app_imovel_versao (imovel_id)"
-                + " WHERE valido_ate IS NULL");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_feicao (id bigserial PRIMARY KEY, camada text NOT NULL, imovel_id bigint NOT NULL,"
-                + " cod_imovel varchar(43) NOT NULL, uf varchar(2) GENERATED ALWAYS AS (left(cod_imovel, 2)) STORED,"
-                + " cod_tema text NOT NULL, num_area numeric(16,4), geom geometry(MultiPolygon, 4674) NOT NULL,"
-                + " conjunto_hash varchar(32) NOT NULL, valido_de date NOT NULL, valido_ate date, carga_id bigint NOT NULL)");
-        jdbc.execute("CREATE TABLE gold.car_agent_app_descartado (id bigserial PRIMARY KEY, carga_id bigint NOT NULL, uf varchar(2) NOT NULL,"
-                + " camada text NOT NULL, cod_imovel text,"
-                + " motivo text NOT NULL CHECK (motivo IN ('duplicado', 'geometria_invalida', 'orfao')),"
-                + " detalhe text, atributos text, geom geometry(MultiPolygon, 4674), criado_em timestamptz DEFAULT now())");
+    static void createTables() throws Exception {
+        tables = AgentAppTestTables.create("car_agent_app_", "status_cadastro", "tipo_imovel", "condicao", "camada", "tema", "municipio",
+                "carga", "imovel", "imovel_geometria", "imovel_versao", "feicao", "descartado");
+        jdbc = tables.jdbc();
         seed();
-        queries = new BlockQueries(dataSource);
+        queries = tables.queries();
     }
 
     @AfterAll
     static void dropTables() {
-        if (created) for (String table : TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) tables.close();
+    }
+
+    /** One statement per row: Oracle does not take geometries in a list of rows. */
+    static void insertEach(String insert, String... rows) {
+        for (String row : rows) jdbc.execute(insert + " " + row);
     }
 
     static String box(double west, double south, double east, double north) {
@@ -134,21 +78,21 @@ class CarBlocksSyntheticDbTest {
         jdbc.execute("INSERT INTO gold.car_agent_app_municipio (cod_ibge, nome, uf) VALUES (5107925, 'Sorriso', 'MT')");
         // loads of MT: the failed HIDROGRAFIA one must not count
         jdbc.execute("INSERT INTO gold.car_agent_app_carga (id, uf, camada, data_publicacao, sha256, bytes, status, concluida_em) VALUES"
-                + " (1, 'MT', 'AREA_IMOVEL', '2025-01-01', 'x', 1, 'concluida', '2025-01-02 10:00:00-03'),"
-                + " (2, 'MT', 'AREA_IMOVEL', '2025-06-01', 'x', 1, 'concluida', '2025-06-02 10:00:00-03'),"
-                + " (3, 'MT', 'AREA_IMOVEL', '2026-03-01', 'x', 1, 'concluida', '2026-03-02 10:00:00-03'),"
-                + " (4, 'MT', 'APPS', '2026-02-01', 'x', 1, 'concluida', '2026-02-02 10:00:00-03'),"
-                + " (5, 'MT', 'HIDROGRAFIA', '2026-01-10', 'x', 1, 'concluida', '2026-01-11 10:00:00-03'),"
+                + " (1, 'MT', 'AREA_IMOVEL', '2025-01-01', 'x', 1, 'concluida', TIMESTAMP '2025-01-02 10:00:00 -03:00'),"
+                + " (2, 'MT', 'AREA_IMOVEL', '2025-06-01', 'x', 1, 'concluida', TIMESTAMP '2025-06-02 10:00:00 -03:00'),"
+                + " (3, 'MT', 'AREA_IMOVEL', '2026-03-01', 'x', 1, 'concluida', TIMESTAMP '2026-03-02 10:00:00 -03:00'),"
+                + " (4, 'MT', 'APPS', '2026-02-01', 'x', 1, 'concluida', TIMESTAMP '2026-02-02 10:00:00 -03:00'),"
+                + " (5, 'MT', 'HIDROGRAFIA', '2026-01-10', 'x', 1, 'concluida', TIMESTAMP '2026-01-11 10:00:00 -03:00'),"
                 + " (6, 'MT', 'HIDROGRAFIA', '2026-04-01', 'x', 1, 'falhou', NULL),"
-                + " (7, 'MT', 'RESERVA_LEGAL', '2026-03-01', 'x', 1, 'concluida', '2026-03-03 10:00:00-03'),"
-                + " (8, 'GO', 'AREA_IMOVEL', '2026-05-01', 'x', 1, 'concluida', '2026-05-02 10:00:00-03')");
+                + " (7, 'MT', 'RESERVA_LEGAL', '2026-03-01', 'x', 1, 'concluida', TIMESTAMP '2026-03-03 10:00:00 -03:00'),"
+                + " (8, 'GO', 'AREA_IMOVEL', '2026-05-01', 'x', 1, 'concluida', TIMESTAMP '2026-05-02 10:00:00 -03:00')");
         jdbc.execute("INSERT INTO gold.car_agent_app_imovel (id, cod_imovel, primeira_carga_id, removido_em) VALUES"
                 + " (1, '" + ACTIVE + "', 1, NULL), (2, '" + REMOVED + "', 1, '2026-03-01'), (3, '" + NEIGHBOUR + "', 1, NULL)");
-        jdbc.execute("INSERT INTO gold.car_agent_app_imovel_geometria (id, imovel_id, geom_hash, geom, area_calc_ha, carga_id) VALUES"
-                + " (11, 1, 'g11', " + box(-52.0, -12.0, -51.995, -11.995) + ", NULL, 1),"
-                + " (12, 1, 'g12', " + box(-52.0, -12.0, -51.99, -11.99) + ", NULL, 2),"
-                + " (21, 2, 'g21', " + box(-52.005, -12.0, -51.998, -11.99) + ", NULL, 1),"
-                + " (31, 3, 'g31', " + box(-51.995, -12.0, -51.985, -11.99) + ", NULL, 1)");
+        insertEach("INSERT INTO gold.car_agent_app_imovel_geometria (id, imovel_id, geom_hash, geom, area_calc_ha, carga_id) VALUES",
+                "(11, 1, 'g11', " + box(-52.0, -12.0, -51.995, -11.995) + ", 0, 1)",
+                "(12, 1, 'g12', " + box(-52.0, -12.0, -51.99, -11.99) + ", 0, 2)",
+                "(21, 2, 'g21', " + box(-52.005, -12.0, -51.998, -11.99) + ", 0, 1)",
+                "(31, 3, 'g31', " + box(-51.995, -12.0, -51.985, -11.99) + ", 0, 1)");
         // as the loader does: area_calc_ha = ST_Area(geom::geography) / 1e4
         jdbc.execute("UPDATE gold.car_agent_app_imovel_geometria SET area_calc_ha = ST_Area(geom::geography) / 1e4");
         // ACTIVE: closed v1 and current v2 (declared 200 ha, drawn ~120 ha); REMOVED: last version closed on removido_em
@@ -159,20 +103,20 @@ class CarBlocksSyntheticDbTest {
                 + " (2, '" + REMOVED + "', '2024-06-01', '2025-01-01', 'PE', 'AST', NULL, NULL, 80, '2019-01-01', NULL, 21, 'h3', 1),"
                 + " (2, '" + REMOVED + "', '2025-01-01', '2026-03-01', 'AT', 'AST', NULL, NULL, 85, '2019-01-01', NULL, 21, 'h4', 1),"
                 + " (3, '" + NEIGHBOUR + "', '2025-01-01', NULL, 'AT', 'IRU', NULL, NULL, 120, '2018-01-01', NULL, 31, 'h5', 1)");
-        jdbc.execute("INSERT INTO gold.car_agent_app_feicao (camada, imovel_id, cod_imovel, cod_tema, num_area, geom, conjunto_hash,"
-                + " valido_de, valido_ate, carga_id) VALUES"
+        insertEach("INSERT INTO gold.car_agent_app_feicao (camada, imovel_id, cod_imovel, cod_tema, num_area, geom, conjunto_hash,"
+                + " valido_de, valido_ate, carga_id) VALUES",
                 // ACTIVE: an APP set replaced on 2026-02-01 (the closed one must not count), hydrography without num_area
-                + " ('APPS', 1, '" + ACTIVE + "', 'APP_TOTAL', 99, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c0', '2025-01-01', '2026-02-01', 4),"
-                + " ('APPS', 1, '" + ACTIVE + "', 'APP_TOTAL', 5, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c1', '2026-02-01', NULL, 4),"
-                + " ('APPS', 1, '" + ACTIVE + "', 'APP_RIO_ATE_10', 5, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c1', '2026-02-01', NULL, 4),"
-                + " ('HIDROGRAFIA', 1, '" + ACTIVE + "', 'RIO_ATE_10', NULL, " + box(-51.999, -11.999, -51.998, -11.998) + ", 'c2',"
-                + " '2026-01-10', NULL, 5),"
+                "('APPS', 1, '" + ACTIVE + "', 'APP_TOTAL', 99, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c0', '2025-01-01', '2026-02-01', 4)",
+                "('APPS', 1, '" + ACTIVE + "', 'APP_TOTAL', 5, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c1', '2026-02-01', NULL, 4)",
+                "('APPS', 1, '" + ACTIVE + "', 'APP_RIO_ATE_10', 5, " + box(-52.0, -12.0, -51.999, -11.999) + ", 'c1', '2026-02-01', NULL, 4)",
+                "('HIDROGRAFIA', 1, '" + ACTIVE + "', 'RIO_ATE_10', NULL, " + box(-51.999, -11.999, -51.998, -11.998) + ", 'c2',"
+                + " '2026-01-10', NULL, 5)",
                 // REMOVED: last legal reserve set closed with the removal; an older set; a layer emptied before the last version
-                + " ('RESERVA_LEGAL', 2, '" + REMOVED + "', 'ARL_PROPOSTA', 7, " + box(-52.005, -12.0, -52.004, -11.999) + ", 'c3',"
-                + " '2024-06-01', '2025-01-01', 1),"
-                + " ('RESERVA_LEGAL', 2, '" + REMOVED + "', 'ARL_PROPOSTA', 17, " + box(-52.005, -12.0, -52.003, -11.999) + ", 'c4',"
-                + " '2025-01-01', '2026-03-01', 7),"
-                + " ('USO_RESTRITO', 2, '" + REMOVED + "', 'USO_RESTRITO', 3, " + box(-52.005, -12.0, -52.004, -11.999) + ", 'c5',"
+                "('RESERVA_LEGAL', 2, '" + REMOVED + "', 'ARL_PROPOSTA', 7, " + box(-52.005, -12.0, -52.004, -11.999) + ", 'c3',"
+                + " '2024-06-01', '2025-01-01', 1)",
+                "('RESERVA_LEGAL', 2, '" + REMOVED + "', 'ARL_PROPOSTA', 17, " + box(-52.005, -12.0, -52.003, -11.999) + ", 'c4',"
+                + " '2025-01-01', '2026-03-01', 7)",
+                "('USO_RESTRITO', 2, '" + REMOVED + "', 'USO_RESTRITO', 3, " + box(-52.005, -12.0, -52.004, -11.999) + ", 'c5',"
                 + " '2024-06-01', '2025-01-01', 1)");
         jdbc.execute("INSERT INTO gold.car_agent_app_descartado (carga_id, uf, camada, cod_imovel, motivo, detalhe, atributos) VALUES"
                 + " (2, 'MT', 'AREA_IMOVEL', '" + ACTIVE + "', 'duplicado', 'kept: AT', '{}'),"
@@ -183,6 +127,7 @@ class CarBlocksSyntheticDbTest {
 
     /** Runs a Block and checks its outputs the way the executor does: declared, typed, required present. */
     static Map<String, Object> run(ReportBlock block, Map<String, Object> inputs) throws Exception {
+        tables.checkRequirements(block.definition());
         Map<String, Object> out = block.execute(inputs, null);
         for (BlockPort port : block.definition().outputs()) {
             Object value = out.get(port.name());

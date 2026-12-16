@@ -13,7 +13,7 @@
 
     <groupId>com.infinitestack</groupId>
     <artifactId>reports</artifactId>
-    <version>0.13.2</version>
+    <version>0.15.0</version>
     <packaging>jar</packaging>
     <name>Reports</name>
 
@@ -37,6 +37,10 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc11</artifactId>
         </dependency>
 
         <!-- Report templates: logic-less {{namespace.field}} (ROADMAP D5) -->
@@ -82,6 +86,27 @@
                     <!-- mvn spring-boot:test-run: the app with the test Blocks, for local development -->
                     <testRunMainClass>com.infinitestack.reports.LocalDevApplication</testRunMainClass>
                 </configuration>
+            </plugin>
+            <!-- icon.png, at the root of the app, is also served by the app itself (app bar) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>app-icon</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/static/app</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}</directory>
+                                    <includes><include>icon.png</include></includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

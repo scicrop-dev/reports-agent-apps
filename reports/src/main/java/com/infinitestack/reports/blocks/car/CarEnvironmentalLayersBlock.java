@@ -41,6 +41,7 @@ public class CarEnvironmentalLayersBlock implements ReportBlock {
     static final String PROPERTY_SQL = "SELECT i.id, v.num_area FROM " + Q_IMOVEL + " i"
             + VERSION_IN_EFFECT
             + " WHERE i.cod_imovel = ?";
+    static final String ORACLE_PROPERTY_SQL = CarTables.oracle(PROPERTY_SQL);
 
     /**
      * Features in effect grouped by layer and theme; AREA_IMOVEL is the property itself. A feature
@@ -49,7 +50,7 @@ public class CarEnvironmentalLayersBlock implements ReportBlock {
     static final String THEMES_SQL = "SELECT f.camada, c.nome AS camada_nome, c.ordem, f.cod_tema,"
             + " t.nome AS tema_nome, t.agregado, COUNT(*) AS n,"
             + " SUM(COALESCE(f.num_area, (ST_Area(f.geom::geography) / 1e4)::numeric)) AS area,"
-            + " COUNT(*) FILTER (WHERE f.num_area IS NULL) AS calculated"
+            + " COUNT(CASE WHEN f.num_area IS NULL THEN 1 END) AS calculated"
             + " FROM " + Q_IMOVEL + " i"
             + VERSION_IN_EFFECT
             + " JOIN " + Q_FEICAO + " f ON f.imovel_id = i.id"
@@ -57,6 +58,7 @@ public class CarEnvironmentalLayersBlock implements ReportBlock {
             + " JOIN " + Q_TEMA + " t ON t.codigo = f.cod_tema"
             + " WHERE i.cod_imovel = ? AND f.camada <> 'AREA_IMOVEL' AND " + FEATURE_IN_EFFECT
             + " GROUP BY f.camada, c.nome, c.ordem, f.cod_tema, t.nome, t.agregado";
+    static final String ORACLE_THEMES_SQL = CarTables.oracle(THEMES_SQL);
 
     static final String DECLARED = "declared";
     static final String CALCULATED = "calculated";
@@ -97,6 +99,11 @@ public class CarEnvironmentalLayersBlock implements ReportBlock {
 
     public CarEnvironmentalLayersBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -153,10 +160,10 @@ public class CarEnvironmentalLayersBlock implements ReportBlock {
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
         String codImovel = CarValues.codImovel(inputs);
         return queries.read(CarValues.QUERY_TIMEOUT, jdbc -> {
-            List<Map<String, Object>> property = jdbc.queryForList(PROPERTY_SQL, codImovel);
+            List<Map<String, Object>> property = jdbc.queryForList(queries.isOracle() ? ORACLE_PROPERTY_SQL : PROPERTY_SQL, codImovel);
             if (property.isEmpty()) throw CarValues.notFound(codImovel);
             Double propertyAreaHa = CarValues.hectares((BigDecimal) property.get(0).get("num_area"));
-            List<ThemeRow> rows = jdbc.query(THEMES_SQL, (rs, n) -> new ThemeRow(
+            List<ThemeRow> rows = jdbc.query(queries.isOracle() ? ORACLE_THEMES_SQL : THEMES_SQL, (rs, n) -> new ThemeRow(
                     rs.getString("camada"), rs.getString("camada_nome"), rs.getInt("ordem"),
                     rs.getString("cod_tema"), rs.getString("tema_nome"), rs.getBoolean("agregado"),
                     rs.getLong("n"), rs.getBigDecimal("area"), rs.getLong("calculated")), codImovel);

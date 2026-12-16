@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Support - Reports</title>
+    <script>
+        try { if (localStorage.getItem('reports-theme') === 'light') document.documentElement.setAttribute('data-theme', 'light'); } catch (e) { /* no storage */ }
+    </script>
+    <!-- Support kit served by the IS (back#1157): captures, reviews and sends the ticket. -->
+    <script th:src="@{${pluginBasePath} + '/_is/support-kit.js'}" data-is-support-button="off" defer></script>
+    <link rel="stylesheet" th:href="@{${pluginAssetsPath} + '/isp-shell/isp-shell.css'}">
+    <script th:src="@{${pluginAssetsPath} + '/isp-shell/isp-i18n.js'}"></script>
+    <script th:src="@{${pluginAssetsPath} + '/app/texts.js'}"></script>
+    <script th:src="@{${pluginAssetsPath} + '/app/messages.js'}"></script>
+    <style>
+        :root { --app: #4ade80; --app-ink: #0d1a0d; --app-soft: rgb(74 222 128 / 0.14); }
+        body.sup { margin: 0; min-height: 100vh; background: var(--is-bg); color: var(--is-text); font: 13px/1.5 var(--is-sans); }
+        .sup *, .sup *::before, .sup *::after { box-sizing: border-box; }
+        .sup-bar {
+            display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px;
+            background: var(--is-s0); border-bottom: 1px solid var(--is-line);
+        }
+        .sup-bar h1 { margin: 0; font-family: var(--is-display); font-size: 15px; font-weight: 700; }
+        .sup-bar .isp-spacer { flex: 1; }
+        main { max-width: 720px; margin: 32px auto; padding: 0 24px; }
+        .isp-card { padding: 24px; display: grid; gap: 16px; }
+        textarea.isp-input { min-height: 120px; resize: vertical; }
+        .shot img { display: block; max-width: 100%; margin-top: 8px; border: 1px solid var(--is-line); border-radius: var(--is-r); }
+        .check { display: flex; align-items: center; gap: 8px; }
+        .check input { accent-color: var(--app); }
+        .muted { color: var(--is-muted); margin: 0; }
+        .error { color: var(--is-err); margin: 0; }
+        .isp-btn { justify-self: start; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body class="sup">
+    <header class="sup-bar">
+        <h1><span data-i18n="Open a ticket">Open a ticket</span> - Reports</h1>
+        <span class="isp-spacer"></span>
+        <a id="back" class="isp-btn isp-btn-sm" th:href="@{${pluginBasePath} + '/'}" data-i18n="Back to the app">Back to the app</a>
+    </header>
+    <main>
+        <form id="form" class="isp-card">
+            <div id="shot" class="shot" hidden>
+                <label class="check">
+                    <input id="include-shot" type="checkbox" checked>
+                    <span data-i18n="Include the screenshot">Include the screenshot</span>
+                </label>
+                <img id="shot-img" alt="">
+                <p class="muted" data-i18n="Check that the screenshot does not show data you do not want to send.">Check that the screenshot does not show data you do not want to send.</p>
+            </div>
+            <p id="no-shot" class="muted" hidden data-i18n='No screenshot: open support with the "Support" button of the app to include one.'>No screenshot: open support with the "Support" button of the app to include one.</p>
+
+            <div>
+                <label class="isp-label" for="title" data-i18n="Title">Title</label>
+                <input id="title" class="isp-input" type="text" maxlength="200" required data-i18n-placeholder="Summarize the problem" placeholder="Summarize the problem">
+            </div>
+            <div>
+                <label class="isp-label" for="description" data-i18n="Description">Description</label>
+                <textarea id="description" class="isp-input" required data-i18n-placeholder="What you did, what you expected and what happened" placeholder="What you did, what you expected and what happened"></textarea>
+            </div>
+
+            <p class="muted" id="console-note"></p>
+            <p id="error" class="error" hidden></p>
+            <button id="submit" class="isp-btn isp-btn-primary" type="submit" data-i18n="Send">Send</button>
+        </form>
+
+        <div id="done" class="isp-card" hidden>
+            <p style="margin: 0" data-i18n="Ticket opened. The support team will reply there.">Ticket opened. The support team will reply there.</p>
+            <a id="ticket-link" class="isp-btn isp-btn-primary" target="_blank" rel="noopener" data-i18n="See in My tickets">See in My tickets</a>
+        </div>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var $ = function (id) { return document.getElementById(id); };
+            var t = I18N.t;
+            var consoleLines = 0;
+            function renderTexts() {
+                document.title = t("Support - Reports");
+                $('shot-img').alt = t("Screenshot of the app when support was opened");
+                $('console-note').textContent = t("{count} line(s) of the browser console will be sent. The app log on the server will be attached for the support team.", { count: consoleLines });
+            }
+            I18N.apply();
+            renderTexts();
+            window.addEventListener('app-locale', renderTexts);
+
+            if (!window.ISSupport) {
+                $('error').textContent = t("The InfiniteStack support kit did not load. Reload the page.");
+                $('error').hidden = false;
+                $('submit').disabled = true;
+                return;
+            }
+
+            var capture = ISSupport.capture();
+            if (capture && capture.screenshot) {
+                $('shot-img').src = capture.screenshot;
+                $('shot').hidden = false;
+            } else {
+                $('no-shot').hidden = false;
+            }
+            consoleLines = capture ? capture.consoleLines || 0 : 0;
+            renderTexts();
+            if (capture && capture.context && capture.context.appRoute) {
+                $('back').href = capture.context.appRoute;
+            }
+
+            $('form').addEventListener('submit', function (event) {
+                event.preventDefault();
+                $('submit').disabled = true;
+                $('error').hidden = true;
+                ISSupport.submit({
+                    title: $('title').value.trim(),
+                    description: $('description').value.trim(),
+                    includeScreenshot: $('include-shot').checked,
+                }).then(function (ticket) {
+                    $('ticket-link').href = ISSupport.ticketUrl(ticket.externalId);
+                    $('form').hidden = true;
+                    $('done').hidden = false;
+                }).catch(function (error) {
+                    $('error').textContent = (error.status === 401 || error.status === 403)
+                        ? t("Your session has expired. Open the app again from InfiniteStack.") : t("Could not open the ticket. Try again in a moment.");
+                    $('error').hidden = false;
+                    $('submit').disabled = false;
+                });
+            });
+        });
+    </script>
+</body>
+</html>

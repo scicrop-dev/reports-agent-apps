@@ -2,6 +2,7 @@ package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.MUNICIPALITY;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_MUNICIPALITY;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -36,10 +38,26 @@ public class BrGeoMunicipalitiesBlock implements ReportBlock {
             + " AND m.geom && input.geom AND ST_Intersects(m.geom, input.geom)"
             + " ORDER BY intersection_ha DESC NULLS LAST, m.cd_mun";
 
+    /** {@link #SQL} on Oracle: the spatial operator cannot be the condition of an outer join, so the polygons are found first. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " edition AS (SELECT CAST(max(edition) AS NUMBER(4)) AS edition FROM " + oracle(Q_MUNICIPALITY) + " WHERE valid_to IS NULL),"
+            + " hits AS (SELECT m.cd_mun, m.nm_mun, m.sigla_uf, "
+            + OracleGeometry.overlapHectares("m.geom", "input.geom") + " AS intersection_ha"
+            + " FROM input CROSS JOIN edition JOIN " + oracle(Q_MUNICIPALITY) + " m ON m.valid_to IS NULL AND m.edition = edition.edition"
+            + " WHERE SDO_ANYINTERACT(m.geom, input.geom) = 'TRUE')"
+            + " SELECT input.area_ha, edition.edition, h.cd_mun, h.nm_mun, h.sigla_uf, h.intersection_ha"
+            + " FROM input CROSS JOIN edition LEFT JOIN hits h ON 1 = 1"
+            + " ORDER BY h.intersection_ha DESC NULLS LAST, h.cd_mun";
+
     private final BlockQueries queries;
 
     public BrGeoMunicipalitiesBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -86,8 +104,8 @@ public class BrGeoMunicipalitiesBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
-        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(SQL, geoJson));
+        Object area = BrGeoValues.area(queries, inputs);
+        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area));
         Double areaHa = rows.isEmpty() ? 0.0 : BrGeoValues.hectares((Number) rows.get(0).get("area_ha"));
         List<Map<String, Object>> municipalities = new ArrayList<>();
         for (Map<String, Object> row : rows) {

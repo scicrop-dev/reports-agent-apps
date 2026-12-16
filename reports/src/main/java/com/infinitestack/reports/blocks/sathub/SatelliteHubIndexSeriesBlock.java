@@ -48,6 +48,11 @@ public class SatelliteHubIndexSeriesBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("sathub-index-series", "Vegetation index series (Satellite Hub)",
                 "Vegetation index time series (Sentinel-2, Landsat or Sentinel-1) computed by Satellite Hub for the fields in an area, with a chart",
@@ -124,13 +129,13 @@ public class SatelliteHubIndexSeriesBlock implements ReportBlock {
         String slug = inputs.get("index") instanceof String s && !s.isBlank() ? s.trim().toLowerCase(Locale.ROOT) : "ndvi";
 
         return queries.read(Duration.ofSeconds(25), jdbc -> {
-            List<Map<String, Object>> index = SatelliteHubSeriesData.indices(jdbc, List.of(slug), false);
+            List<Map<String, Object>> index = SatelliteHubSeriesData.indices(queries, jdbc, List.of(slug), false);
             if (index.isEmpty()) throw new IllegalArgumentException("Satellite Hub has no index '" + slug + "'");
             Map<String, Object> indexOut = SatelliteHubSeriesData.indexInfo(index.get(0));
             boolean enabled = (Boolean) indexOut.get("enabled");
 
-            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(jdbc, window);
-            List<SatelliteHubSeriesData.Point> data = SatelliteHubSeriesData.series(jdbc, index.get(0).get("id"), areas.ids(), window);
+            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(queries, jdbc, window);
+            List<SatelliteHubSeriesData.Point> data = SatelliteHubSeriesData.series(queries, jdbc, index.get(0).get("id"), areas.ids(), window);
             // Before 1.1.0 a disabled index was refused; now its history is shown, but a disabled index
             // with nothing to show is still an error, so a typo or a never-computed index stays visible.
             if (!enabled && data.isEmpty()) {

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.HashMap;
 import java.util.List;
@@ -25,98 +24,25 @@ import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
  * The SQL of the BR Geo soil, census, PAM history and ZARC cultivar Blocks, and the name fallback of
- * brgeo-zarc-risk, against synthetic tables with the columns br-geo-agent-app creates, in a disposable
- * PostGIS. Same rules as {@link SourceBlocksSyntheticDbTest}: runs only with REPORTS_TEST_DB_URL, is
- * skipped when any of the tables already exists, and drops what it created.
+ * brgeo-zarc-risk, against synthetic BR Geo tables in a disposable PostGIS or Oracle, with the same
+ * assertions ({@link AgentAppTestTables}). Runs only with REPORTS_TEST_DB_URL.
  */
 class BrGeoNewBlocksSyntheticDbTest {
 
-    static final List<String> TABLES = List.of("br_geo_agent_app_ibge_municipality", "br_geo_agent_app_ibge_pedology_unit",
-            "br_geo_agent_app_ibge_pedology_point", "br_geo_agent_app_ibge_pedology_horizon", "br_geo_agent_app_ibge_pedology_analysis",
-            "br_geo_agent_app_census2017_route", "br_geo_agent_app_census2017_cnefe", "br_geo_agent_app_ibge_pam_value",
-            "br_geo_agent_app_ibge_pam_product", "br_geo_agent_app_zarc_risk", "br_geo_agent_app_zarc_cultivar");
-
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
-    static boolean created;
 
     @BeforeAll
-    static void createTables() {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
-        }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        String versioned = ", row_hash text NOT NULL DEFAULT 'h', valid_from timestamptz NOT NULL DEFAULT now(), valid_to timestamptz,"
-                + " load_id bigint NOT NULL DEFAULT 1, closed_load_id bigint)";
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_municipality (id bigserial PRIMARY KEY, edition smallint NOT NULL,"
-                + " cd_mun varchar(7) NOT NULL, nm_mun text, sigla_uf varchar(2), geom geometry(MultiPolygon, 4674)" + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pedology_unit (id bigserial PRIMARY KEY, edition smallint NOT NULL,"
-                + " id1 bigint NOT NULL, cd_fcim text, nom_unidade text, cod_simbolo text, n_componentes smallint, legenda text, ordem text,"
-                + " subordem text, grande_grupo text, subgrupos text, textura text, horizonte text, erosao text, pedregosidade text,"
-                + " rochosidade text, relevo text, componente text, componente_cont1 text, componente_cont2 text, componente_cont3 text,"
-                + " inclusao text, inclusao_cont1 text, inclusao_cont2 text, area_km2 double precision, leg_ordem text, legenda_2 text,"
-                + " cd_ordem smallint, cd_legenda_2 smallint, geom geometry(MultiPolygon, 4674) NOT NULL" + versioned);
-        jdbc.execute("CREATE INDEX ON gold.br_geo_agent_app_ibge_pedology_unit USING gist (geom)");
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pedology_point (id bigserial PRIMARY KEY, edition smallint NOT NULL,"
-                + " id1 bigint NOT NULL, cod_ponto integer, cd_fcim text, id_ponto text, tipo_ponto text, fonte text, ordem text, subordem text,"
-                + " grande_grupo text, subgrupo text, textura text, horizonte text, saturacao_aluminio text, fase_erosao text,"
-                + " fase_pedregosidade text, fase_rochosidade text, fase_vegetacao text, fase_relevo text, relevo text, relevo_regional text,"
-                + " pedregosidade text, rochosidade text, drenagem text, erosao text, localizacao text, situacao_declive text, litologia text,"
-                + " material_origem text, vegetacao_primaria text, uso text, horizontes text, geom_from_coordinates boolean NOT NULL DEFAULT false,"
-                + " geom geometry(Point, 4674) NOT NULL" + versioned);
-        // As in br-geo: the sheet's ID replaces the serial id column.
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pedology_horizon (id integer NOT NULL, edition smallint NOT NULL,"
-                + " cod_ponto integer NOT NULL, tipo text, horizonte text, limite_superior text, limite_inferior text,"
-                + " limite_superior_cm smallint, limite_inferior_cm smallint, classe_textura text, cascalho text, transicao_topografia text,"
-                + " transicao_nitidez text, consistencia_seco text, consistencia_umido text, plasticidade text, pegajosidade text,"
-                + " cerosidade text, estrutura text, cor text" + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pedology_analysis (id integer NOT NULL, edition smallint NOT NULL,"
-                + " cod_ponto integer NOT NULL, cod_horizonte integer, horizonte text, laboratorio text, areia_muito_grossa double precision,"
-                + " areia_grossa double precision, areia_media double precision, areia_fina double precision, areia_muito_fina double precision,"
-                + " areia_total double precision, silte double precision, argila double precision, attributes jsonb NOT NULL DEFAULT '{}'"
-                + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_census2017_route (id bigserial PRIMARY KEY, cd_uf varchar(2) NOT NULL,"
-                + " cd_mun varchar(7) NOT NULL, route_index text NOT NULL, source_file text NOT NULL,"
-                + " geom geometry(MultiLineString, 4674) NOT NULL" + versioned);
-        jdbc.execute("CREATE UNIQUE INDEX ON gold.br_geo_agent_app_census2017_route (cd_mun, route_index) WHERE valid_to IS NULL");
-        jdbc.execute("CREATE INDEX ON gold.br_geo_agent_app_census2017_route USING gist (geom)");
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_census2017_cnefe (id bigserial PRIMARY KEY, cd_uf varchar(2) NOT NULL,"
-                + " cd_mun varchar(7) NOT NULL, record_id varchar(32) NOT NULL, cod_distrito varchar(2), cod_subdistrito varchar(2),"
-                + " situacao smallint, nom_tipo_seglogr text, nom_titulo_seglogr text, nom_seglogr text, num_endereco text,"
-                + " dsc_modificador text, altitude numeric(8,1), dsc_localidade text, cod_especie smallint, cep varchar(8),"
-                + " geom geometry(Point, 4674) NOT NULL" + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pam_value (id bigserial PRIMARY KEY, table_id integer NOT NULL,"
-                + " year smallint NOT NULL, cd_uf varchar(2) NOT NULL, cd_mun varchar(7) NOT NULL, variable_id integer NOT NULL,"
-                + " product_id integer NOT NULL, value numeric, value_flag text, unit text" + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_ibge_pam_product (id bigserial PRIMARY KEY, table_id integer NOT NULL,"
-                + " classification_id integer NOT NULL, product_id integer NOT NULL, name text NOT NULL, level smallint" + versioned);
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_zarc_risk (id bigserial PRIMARY KEY, season text NOT NULL, crop text NOT NULL,"
-                + " cropping_system text NOT NULL, climate_type text NOT NULL, uf varchar(2) NOT NULL, ordinance text NOT NULL,"
-                + " ordinance_date date, cd_mun varchar(7), municipality text NOT NULL, cultivar_group text NOT NULL, soil text NOT NULL,"
-                + " risk smallint[] NOT NULL" + versioned);
-        jdbc.execute("CREATE INDEX ON gold.br_geo_agent_app_zarc_risk (season, crop, cropping_system, climate_type, uf)");
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_zarc_cultivar (id bigserial PRIMARY KEY, season text NOT NULL, crop text NOT NULL,"
-                + " rnc text NOT NULL, cultivar text NOT NULL, uf varchar(2) NOT NULL, adaptation_region text NOT NULL,"
-                + " variant varchar(32) NOT NULL, attributes jsonb NOT NULL" + versioned);
-        jdbc.execute("CREATE INDEX ON gold.br_geo_agent_app_zarc_cultivar (season, crop)");
-        queries = new BlockQueries(dataSource);
+    static void createTables() throws Exception {
+        tables = AgentAppTestTables.create("br_geo_agent_app_", "ibge_municipality", "ibge_pedology_unit", "ibge_pedology_point", "ibge_pedology_horizon",
+                "ibge_pedology_analysis", "census2017_route", "census2017_cnefe", "ibge_pam_value", "ibge_pam_product", "zarc_risk", "zarc_cultivar");
+        jdbc = tables.jdbc();
+        queries = tables.queries();
 
         // Rio Branco (with census routes) and a municipality far away without any.
         insertMunicipality(2025, "1200401", "Rio Branco", "AC", -68.5, -10.5, -67.5, -9.5);
@@ -126,16 +52,16 @@ class BrGeoNewBlocksSyntheticDbTest {
 
     @AfterAll
     static void dropTables() {
-        if (created) for (String table : TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) tables.close();
     }
 
     static void insertMunicipality(int edition, String cdMun, String name, String uf, double w, double s, double e, double n) {
-        jdbc.update("INSERT INTO gold.br_geo_agent_app_ibge_municipality (edition, cd_mun, nm_mun, sigla_uf, geom)"
-                + " VALUES (?, ?, ?, ?, ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 4674)))", edition, cdMun, name, uf, w, s, e, n);
+        jdbc.update("INSERT INTO gold.br_geo_agent_app_ibge_municipality (edition, cd_mun, nm_mun, cd_uf, sigla_uf, geom)"
+                + " VALUES (?, ?, ?, '00', ?, ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 4674)))", edition, cdMun, name, uf, w, s, e, n);
     }
 
     static Map<String, Object> run(ReportBlock block, Map<String, Object> inputs) throws Exception {
+        tables.checkRequirements(block.definition());
         Map<String, Object> out = block.execute(inputs, null);
         for (BlockPort port : block.definition().outputs()) {
             Object value = out.get(port.name());
@@ -228,9 +154,9 @@ class BrGeoNewBlocksSyntheticDbTest {
         jdbc.update(horizon, 1001, 101, "Ap", "0", "20", 0, 20, "franco-argilosa");
         jdbc.update(horizon, 1002, 101, "Bw1", "20", "60", 20, 60, "argila");
         jdbc.update(horizon, 1003, 101, "Bw2", "60", "120+", 60, null, "argila");
-        String analysis = "INSERT INTO gold.br_geo_agent_app_ibge_pedology_analysis (id, edition, cod_ponto, cod_horizonte, areia_total,"
+        String analysis = "INSERT INTO gold.br_geo_agent_app_ibge_pedology_analysis (id, edition, cod_ponto, attributes, cod_horizonte, areia_total,"
                 + " areia_muito_grossa, areia_grossa, areia_media, areia_fina, areia_muito_fina, silte, argila)"
-                + " VALUES (?, 2026, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + " VALUES (?, 2026, ?, '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         jdbc.update(analysis, 5001, 101, 1001, 600.0, null, null, null, null, null, 200.0, 200.0);
         // no total sand: the five fractions add up to 300
         jdbc.update(analysis, 5002, 101, 1002, null, 50.0, 50.0, 50.0, 100.0, 50.0, 200.0, 500.0);
@@ -271,10 +197,10 @@ class BrGeoNewBlocksSyntheticDbTest {
     @Test
     void censusEvidenceStatuses() throws Exception {
         String route = "INSERT INTO gold.br_geo_agent_app_census2017_route (cd_uf, cd_mun, route_index, source_file, geom)"
-                + " VALUES ('12', ?, ?, 'trajetos_1200401_RIO_BRANCO.kml', ST_Multi(ST_GeomFromText(?, 4674)))";
+                + " VALUES ('12', ?, ?, 'trajetos_1200401_RIO_BRANCO.kml', ST_SetSRID(ST_Multi(ST_MakeLine(ST_MakePoint(?, ?), ST_MakePoint(?, ?))), 4674))";
         // crosses AREA from west to east along its middle (about 1.1 km inside)
-        jdbc.update(route, "1200401", "1", "LINESTRING(-68.01 -9.995, -67.98 -9.995)");
-        jdbc.update(route, "1200401", "2", "LINESTRING(-68.3 -10.3, -68.29 -10.3)");
+        jdbc.update(route, "1200401", "1", -68.01, -9.995, -67.98, -9.995);
+        jdbc.update(route, "1200401", "2", -68.3, -10.3, -68.29, -10.3);
         String cnefe = "INSERT INTO gold.br_geo_agent_app_census2017_cnefe (cd_uf, cd_mun, record_id, situacao, nom_tipo_seglogr,"
                 + " nom_seglogr, num_endereco, dsc_localidade, cod_especie, geom) VALUES ('12', '1200401', ?, 2, 'RAMAL', ?, 'SN', ?, 3,"
                 + " ST_SetSRID(ST_MakePoint(?, ?), 4674))";
@@ -323,8 +249,10 @@ class BrGeoNewBlocksSyntheticDbTest {
 
     @Test
     void cropProductionHistoryTakesTheLastYears() throws Exception {
-        jdbc.update("INSERT INTO gold.br_geo_agent_app_ibge_pam_product (table_id, classification_id, product_id, name) VALUES"
-                + " (5457, 782, 0, 'Total'), (5457, 782, 40124, 'Soja (em grão)'), (5457, 782, 40122, 'Milho (em grão)')");
+        String product = "INSERT INTO gold.br_geo_agent_app_ibge_pam_product (table_id, classification_id, product_id, name) VALUES (5457, 782, ?, ?)";
+        jdbc.update(product, 0, "Total");
+        jdbc.update(product, 40124, "Soja (em grão)");
+        jdbc.update(product, 40122, "Milho (em grão)");
         String value = "INSERT INTO gold.br_geo_agent_app_ibge_pam_value (table_id, year, cd_uf, cd_mun, variable_id, product_id, value,"
                 + " value_flag, unit) VALUES (5457, ?, '12', '1200401', ?, 40124, ?, ?, ?)";
         for (int year = 2014; year <= 2024; year++) {

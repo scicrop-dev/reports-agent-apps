@@ -13,6 +13,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infinitestack.reports.engine.block.BlockQueries;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 
 /**
  * What the Satellite Hub series Blocks ({@code sathub-index-series}, {@code sathub-index-compare},
@@ -20,6 +22,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * Satellite Hub areas inside it, the index definitions and the per-date series of an index combined
  * over those areas (mean weighted by valid pixels). One place, so the three Blocks agree on what a
  * point of the series is.
+ *
+ * <p>The tables are the same on PostgreSQL and on Oracle (Satellite Hub writes both); each query that
+ * differs has its {@code ORACLE_} version next to it.
  */
 final class SatelliteHubSeriesData {
 
@@ -61,8 +66,17 @@ final class SatelliteHubSeriesData {
             + " WHERE ST_Area(ST_Intersection(ST_MakeValid(a.geom), input.geom)::geography) * 100 >= ? * ST_Area(a.geom::geography)"
             + " ORDER BY inside_ha DESC, a.id LIMIT " + (MAX_AREAS + 1);
 
+    private static final String ORACLE_AREAS = "GOLD_SATELLITE_HUB_AREAS";
+    private static final String ORACLE_VALUES = "GOLD_SATELLITE_HUB_ANALYTICS_VALUES";
+
+    static final String ORACLE_AREAS_BY_GEOMETRY_SQL = "SELECT id, farm_name, block_name, parcel_name, area_ha, inside_ha FROM ("
+            + " SELECT a.id, a.farm_name, a.block_name, a.parcel_name, a.area_ha, " + OracleGeometry.hectares("a.geom") + " AS full_ha, "
+            + OracleGeometry.hectares("SDO_GEOM.SDO_INTERSECTION(a.geom, " + OracleGeometry.VALID_PARAM + ", " + OracleGeometry.TOLERANCE + ")")
+            + " AS inside_ha FROM " + ORACLE_AREAS + " a WHERE SDO_ANYINTERACT(a.geom, " + OracleGeometry.VALID_PARAM + ") = 'TRUE')"
+            + " WHERE inside_ha * 100 >= ? * full_ha ORDER BY inside_ha DESC, id FETCH FIRST " + (MAX_AREAS + 1) + " ROWS ONLY";
+
     static final String AREA_BY_ID_SQL = "SELECT a.id, a.farm_name, a.block_name, a.parcel_name, a.area_ha,"
-            + " a.area_ha AS inside_ha FROM " + SCHEMA + "." + AREAS + " a WHERE a.id = ?";
+            + " a.area_ha AS inside_ha FROM %s a WHERE a.id = ?";
 
     /** {@code %s} is the list of area id placeholders. */
     static final String SERIES_SQL = "WITH v AS ("
@@ -83,6 +97,25 @@ final class SatelliteHubSeriesData {
             + " WHEN CAST(? AS date) IS NOT NULL THEN v.acquired_at >= CAST(? AS date) + 1 - make_interval(days => ?)"
             + " ELSE v.acquired_at > last.at - make_interval(days => ?) END"
             + " GROUP BY 1 ORDER BY 1";
+
+    /** {@link #SERIES_SQL} with the same parameters. A day is of the session time zone, which is the app's, on both databases. */
+    static final String ORACLE_SERIES_SQL = "WITH v AS ("
+            + " SELECT v.* FROM " + ORACLE_VALUES + " v WHERE v.index_id = ? AND v.area_id IN (%s)"
+            + " AND v.valid_pixels > 0 AND v.valid_area_pct >= ?),"
+            + " latest AS (SELECT MAX(acquired_at) AS at_time FROM v)"
+            + " SELECT TO_CHAR(v.acquired_at, 'YYYY-MM-DD') AS day,"
+            + " SUM(CAST(v.mean AS BINARY_DOUBLE) * v.valid_pixels) / SUM(v.valid_pixels) AS mean,"
+            + " MIN(v.min_value) AS min_value, MAX(v.max_value) AS max_value,"
+            + " SUM(CAST(v.p10 AS BINARY_DOUBLE) * v.valid_pixels) / SUM(v.valid_pixels) AS p10,"
+            + " SUM(CAST(v.p90 AS BINARY_DOUBLE) * v.valid_pixels) / SUM(v.valid_pixels) AS p90,"
+            + " AVG(CAST(v.valid_area_pct AS BINARY_DOUBLE)) AS valid_pct, COUNT(DISTINCT v.area_id) AS areas"
+            + " FROM v CROSS JOIN latest"
+            + " WHERE (CAST(? AS DATE) IS NULL OR v.acquired_at < CAST(? AS DATE) + 1)"
+            + " AND v.acquired_at >= CASE WHEN CAST(? AS DATE) IS NOT NULL THEN CAST(CAST(? AS DATE) AS TIMESTAMP WITH LOCAL TIME ZONE)"
+            + " WHEN CAST(? AS DATE) IS NOT NULL THEN CAST(CAST(? AS DATE) + 1 - ? AS TIMESTAMP WITH LOCAL TIME ZONE)"
+            // strictly after the cut, as on PostgreSQL: the next microsecond
+            + " ELSE latest.at_time - NUMTODSINTERVAL(?, 'DAY') + NUMTODSINTERVAL(0.000001, 'SECOND') END"
+            + " GROUP BY TO_CHAR(v.acquired_at, 'YYYY-MM-DD') ORDER BY 1";
 
     private SatelliteHubSeriesData() {}
 
@@ -124,10 +157,16 @@ final class SatelliteHubSeriesData {
     /** One date of a combined series. */
     record Point(LocalDate date, Double mean, Double min, Double max, Double p10, Double p90, Double validAreaPercent, int areas) {}
 
-    static Areas areas(JdbcTemplate jdbc, Window window) {
-        List<Map<String, Object>> rows = window.geometry() != null
-                ? jdbc.queryForList(AREAS_BY_GEOMETRY_SQL, geoJson(window.geometry()), window.minInsidePercent())
-                : jdbc.queryForList(AREA_BY_ID_SQL, window.areaId());
+    static Areas areas(BlockQueries queries, JdbcTemplate jdbc, Window window) {
+        List<Map<String, Object>> rows;
+        if (window.geometry() == null) {
+            rows = jdbc.queryForList(String.format(AREA_BY_ID_SQL, queries.table(SCHEMA, AREAS)), window.areaId());
+        } else if (queries.isOracle()) {
+            Object geometry = OracleGeometry.param(window.geometry());
+            rows = jdbc.queryForList(ORACLE_AREAS_BY_GEOMETRY_SQL, geometry, geometry, window.minInsidePercent());
+        } else {
+            rows = jdbc.queryForList(AREAS_BY_GEOMETRY_SQL, geoJson(window.geometry()), window.minInsidePercent());
+        }
         if (window.geometry() == null && rows.isEmpty()) {
             throw new IllegalArgumentException("Satellite Hub area " + window.areaId() + " not found");
         }
@@ -149,15 +188,15 @@ final class SatelliteHubSeriesData {
      * Index definitions of the given slugs, in no particular order (absent slugs are simply missing).
      * {@code withScale} also reads clamp_min and clamp_max.
      */
-    static List<Map<String, Object>> indices(JdbcTemplate jdbc, List<String> slugs, boolean withScale) {
+    static List<Map<String, Object>> indices(BlockQueries queries, JdbcTemplate jdbc, List<String> slugs, boolean withScale) {
         if (slugs.isEmpty()) return List.of();
         String placeholders = String.join(", ", Collections.nCopies(slugs.size(), "?"));
-        return jdbc.queryForList("SELECT " + INDEX_COLUMNS + (withScale ? SCALE_COLUMNS : "") + " FROM " + SCHEMA + "." + INDICES + " WHERE slug IN (" + placeholders + ")",
+        return jdbc.queryForList("SELECT " + INDEX_COLUMNS + (withScale ? SCALE_COLUMNS : "") + " FROM " + queries.table(SCHEMA, INDICES) + " WHERE slug IN (" + placeholders + ")",
                 slugs.toArray());
     }
 
     /** The index series combined over the areas, oldest first; empty without areas. */
-    static List<Point> series(JdbcTemplate jdbc, Object indexId, List<Long> areaIds, Window window) {
+    static List<Point> series(BlockQueries queries, JdbcTemplate jdbc, Object indexId, List<Long> areaIds, Window window) {
         if (areaIds.isEmpty()) return List.of();
         List<Object> args = new ArrayList<>();
         args.add(indexId);
@@ -168,7 +207,8 @@ final class SatelliteHubSeriesData {
         args.addAll(Arrays.asList(toSql, toSql, fromSql, fromSql, toSql, toSql, window.days(), window.days()));
         String placeholders = String.join(", ", Collections.nCopies(areaIds.size(), "?"));
         List<Point> out = new ArrayList<>();
-        for (Map<String, Object> row : jdbc.queryForList(String.format(SERIES_SQL, placeholders), args.toArray())) {
+        String sql = String.format(queries.isOracle() ? ORACLE_SERIES_SQL : SERIES_SQL, placeholders);
+        for (Map<String, Object> row : jdbc.queryForList(sql, args.toArray())) {
             if (row.get("mean") == null) continue; // a value row without a mean says nothing about the date
             out.add(new Point(LocalDate.parse(row.get("day").toString()), round(row.get("mean"), 4), round(row.get("min_value"), 4),
                     round(row.get("max_value"), 4), round(row.get("p10"), 4), round(row.get("p90"), 4),
@@ -178,12 +218,12 @@ final class SatelliteHubSeriesData {
     }
 
     /** Day of the latest image of any of the indices over the areas (images under minValidPercent ignored); null without any. */
-    static LocalDate latestDate(JdbcTemplate jdbc, List<Object> indexIds, List<Long> areaIds, double minValidPercent) {
+    static LocalDate latestDate(BlockQueries queries, JdbcTemplate jdbc, List<Object> indexIds, List<Long> areaIds, double minValidPercent) {
         if (indexIds.isEmpty() || areaIds.isEmpty()) return null;
         List<Object> args = new ArrayList<>(indexIds);
         args.addAll(areaIds);
         args.add(minValidPercent);
-        String sql = "SELECT max(v.acquired_at)::date FROM " + SCHEMA + "." + VALUES + " v WHERE v.index_id IN ("
+        String sql = "SELECT CAST(max(v.acquired_at) AS date) FROM " + queries.table(SCHEMA, VALUES) + " v WHERE v.index_id IN ("
                 + String.join(", ", Collections.nCopies(indexIds.size(), "?")) + ") AND v.area_id IN ("
                 + String.join(", ", Collections.nCopies(areaIds.size(), "?")) + ") AND v.valid_pixels > 0 AND v.valid_area_pct >= ?"
                 + " AND v.mean IS NOT NULL";
@@ -200,7 +240,7 @@ final class SatelliteHubSeriesData {
         String collection = String.valueOf(row.get("collection"));
         out.put("collection", collection);
         out.put("collectionName", COLLECTION_NAMES.getOrDefault(collection, collection));
-        out.put("enabled", !Boolean.FALSE.equals(row.get("enabled")));
+        out.put("enabled", !Boolean.FALSE.equals(BlockQueries.flag(row.get("enabled"))));
         return out;
     }
 

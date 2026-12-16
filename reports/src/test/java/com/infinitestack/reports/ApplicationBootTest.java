@@ -29,8 +29,11 @@ class ApplicationBootTest {
     @Test
     void bootsAndServesThePanelWithoutADatabase() throws Exception {
         mvc.perform(get(BASE + "/api/runtime-health")).andExpect(content().string("ok"));
-        mvc.perform(get(BASE + "/")).andExpect(status().isOk()).andExpect(content().string(containsString("/agents/apps")));
+        mvc.perform(get(BASE + "/")).andExpect(status().isOk()).andExpect(content().string(containsString("data-isp-back")))
+                .andExpect(content().string(containsString("Agent App - v")));
         mvc.perform(get(BASE + "/status")).andExpect(status().isOk());
+        mvc.perform(get(BASE + "/support")).andExpect(status().isOk());
+        mvc.perform(get(BASE + "/assets/app/icon.png")).andExpect(status().isOk());
         mvc.perform(get(BASE + "/api/me").header("X-IS-User-Id", "7").header("X-IS-Role", "scicrop"))
                 .andExpect(jsonPath("$.id").value("7"))
                 .andExpect(jsonPath("$.admin").value(true))

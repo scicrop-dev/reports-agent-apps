@@ -48,6 +48,11 @@ public class SatelliteHubIndexCompareBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("sathub-index-compare", "Index comparison across satellites (Satellite Hub)",
                 "Several Satellite Hub index series of an area side by side (e.g. Sentinel-2 NDVI, Landsat NDVI, Sentinel-1 RVI), "
@@ -134,17 +139,17 @@ public class SatelliteHubIndexCompareBlock implements ReportBlock {
 
         return queries.read(Duration.ofSeconds(35), jdbc -> {
             Map<String, Map<String, Object>> bySlug = new HashMap<>();
-            for (Map<String, Object> row : SatelliteHubSeriesData.indices(jdbc, slugs, true)) bySlug.put(String.valueOf(row.get("slug")), row);
+            for (Map<String, Object> row : SatelliteHubSeriesData.indices(queries, jdbc, slugs, true)) bySlug.put(String.valueOf(row.get("slug")), row);
             List<String> unknown = slugs.stream().filter(s -> !bySlug.containsKey(s)).toList();
             if (explicit && !unknown.isEmpty()) throw new IllegalArgumentException("Satellite Hub has no index " + String.join(", ", unknown));
 
-            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(jdbc, window);
+            SatelliteHubSeriesData.Areas areas = SatelliteHubSeriesData.areas(queries, jdbc, window);
             // One period for all: without from/to, 'days' counts back from the latest image of any index,
             // not from each index's own latest image.
             SatelliteHubSeriesData.Window period = window;
             List<Object> indexIds = slugs.stream().filter(bySlug::containsKey).map(s -> bySlug.get(s).get("id")).toList();
             if (window.from() == null && window.to() == null) {
-                LocalDate latest = SatelliteHubSeriesData.latestDate(jdbc, indexIds, areas.ids(), window.minValidPercent());
+                LocalDate latest = SatelliteHubSeriesData.latestDate(queries, jdbc, indexIds, areas.ids(), window.minValidPercent());
                 if (latest != null) period = window.withTo(latest);
             }
             List<Found> found = new ArrayList<>();
@@ -152,7 +157,7 @@ public class SatelliteHubIndexCompareBlock implements ReportBlock {
             for (String slug : slugs) {
                 Map<String, Object> row = bySlug.get(slug);
                 if (row == null) continue;
-                List<SatelliteHubSeriesData.Point> points = SatelliteHubSeriesData.series(jdbc, row.get("id"), areas.ids(), period);
+                List<SatelliteHubSeriesData.Point> points = SatelliteHubSeriesData.series(queries, jdbc, row.get("id"), areas.ids(), period);
                 if (points.isEmpty()) withoutData.add(slug);
                 else found.add(new Found(row, points, scaleKey(row)));
             }

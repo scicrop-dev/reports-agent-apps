@@ -2,6 +2,7 @@ package com.infinitestack.reports.blocks.brgeo;
 
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.PEDOLOGY_UNIT;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.Q_PEDOLOGY_UNIT;
+import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.oracle;
 import static com.infinitestack.reports.blocks.brgeo.BrGeoTables.requirement;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import com.infinitestack.reports.engine.block.BlockDocs;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ExecutionMetadata;
+import com.infinitestack.reports.engine.block.OracleGeometry;
 import com.infinitestack.reports.engine.block.ReportBlock;
 
 /**
@@ -60,10 +62,30 @@ public class BrGeoSoilUnitsBlock implements ReportBlock {
         }
     }
 
+    /** {@link #SQL} on Oracle: the spatial operator cannot be the condition of an outer join, so the polygons are found first. */
+    static final String ORACLE_SQL = "WITH " + BrGeoValues.ORACLE_INPUT_CTE + ","
+            + " edition AS (SELECT CAST(max(edition) AS NUMBER(4)) AS edition FROM " + oracle(Q_PEDOLOGY_UNIT) + " WHERE valid_to IS NULL),"
+            + " hits AS (SELECT u.id1, u.cod_simbolo, u.legenda, u.ordem, u.subordem, u.grande_grupo, u.textura, u.relevo, "
+            + "u.pedregosidade, u.rochosidade, u.erosao, u.componente, u.componente_cont1, u.componente_cont2, "
+            + "u.componente_cont3, "
+            + OracleGeometry.overlapHectares("u.geom", "input.geom") + " AS overlap_ha"
+            + " FROM input CROSS JOIN edition JOIN " + oracle(Q_PEDOLOGY_UNIT) + " u ON u.valid_to IS NULL AND u.edition = edition.edition"
+            + " WHERE SDO_ANYINTERACT(u.geom, input.geom) = 'TRUE')"
+            + " SELECT input.area_ha, edition.edition, h.id1, h.cod_simbolo, h.legenda, h.ordem, h.subordem, h.grande_grupo, h.textura, h.relevo, "
+            + "h.pedregosidade, h.rochosidade, h.erosao, h.componente, h.componente_cont1, h.componente_cont2, "
+            + "h.componente_cont3, h.overlap_ha"
+            + " FROM input CROSS JOIN edition LEFT JOIN hits h ON 1 = 1"
+            + " ORDER BY h.overlap_ha DESC NULLS LAST, h.id1";
+
     private final BlockQueries queries;
 
     public BrGeoSoilUnitsBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -129,9 +151,9 @@ public class BrGeoSoilUnitsBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrGeoValues.geoJson(inputs);
+        Object area = BrGeoValues.area(queries, inputs);
         int limit = inputs.get("limit") instanceof Number n ? Math.max(1, n.intValue()) : DEFAULT_LIMIT;
-        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(SQL, geoJson));
+        List<Map<String, Object>> rows = queries.read(BrGeoValues.QUERY_TIMEOUT, jdbc -> jdbc.queryForList(queries.isOracle() ? ORACLE_SQL : SQL, area));
         Double measured = rows.isEmpty() ? null : BrGeoValues.hectares((Number) rows.get(0).get("area_ha"));
         final double areaHa = measured == null ? 0.0 : measured;
 

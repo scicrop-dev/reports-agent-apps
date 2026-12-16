@@ -145,20 +145,20 @@ class BrWeatherCalculationsTest {
 
     @Test
     void anomalyWindowsCoverTheClosedYears() {
-        List<BrWeatherTemperatureAnomalyBlock.Window> windows = BrWeatherTemperatureAnomalyBlock.windows(
+        List<PowerArea.Window> windows = BrWeatherTemperatureAnomalyBlock.windows(
                 LocalDate.parse("2026-09-21"), LocalDate.parse("2026-10-20"), LocalDate.parse("2026-10-20"));
         assertEquals(26, windows.size());
-        assertEquals(new BrWeatherTemperatureAnomalyBlock.Window(2000, LocalDate.parse("2000-09-21"), LocalDate.parse("2000-10-20")), windows.get(0));
+        assertEquals(new PowerArea.Window(2000, LocalDate.parse("2000-09-21"), LocalDate.parse("2000-10-20")), windows.get(0));
         assertEquals(2025, windows.get(25).year());
 
         // across the turn of the year: the window of 2025 would end in 2026, not closed yet
-        List<BrWeatherTemperatureAnomalyBlock.Window> summer = BrWeatherTemperatureAnomalyBlock.windows(
+        List<PowerArea.Window> summer = BrWeatherTemperatureAnomalyBlock.windows(
                 LocalDate.parse("2025-12-15"), LocalDate.parse("2026-01-10"), LocalDate.parse("2026-10-20"));
         assertEquals(25, summer.size());
         assertEquals(LocalDate.parse("2025-01-10"), summer.get(24).to());
 
         // a period in a closed year is in its own climatology; 29 February shifts to the 28th
-        List<BrWeatherTemperatureAnomalyBlock.Window> leap = BrWeatherTemperatureAnomalyBlock.windows(
+        List<PowerArea.Window> leap = BrWeatherTemperatureAnomalyBlock.windows(
                 LocalDate.parse("2024-02-29"), LocalDate.parse("2024-03-05"), LocalDate.parse("2025-12-31"));
         assertEquals(26, leap.size());
         assertEquals(LocalDate.parse("2001-02-28"), leap.get(1).from());

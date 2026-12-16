@@ -2,8 +2,8 @@ package com.infinitestack.reports.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,27 +59,27 @@ public class ReportRepository {
     public long insert(String name, String description, String ownerId, String ownerName,
                        String readyMadeId, String readyMadeVersion) {
         initializer.requireReady();
-        Timestamp now = Timestamp.from(Instant.now());
-        return jdbc.queryForObject("INSERT INTO " + report()
+        OffsetDateTime now = AppSchema.at(Instant.now());
+        return AppSchema.insert(jdbc, "INSERT INTO " + report()
                 + " (name, description, owner_id, owner_name, created_at, updated_at, ready_made_id, ready_made_version)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                Long.class, name, description, ownerId, ownerName, now, now, readyMadeId, readyMadeVersion);
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                name, description, ownerId, ownerName, now, now, readyMadeId, readyMadeVersion);
     }
 
     public void update(long id, String name, String description) {
         initializer.requireReady();
         jdbc.update("UPDATE " + report() + " SET name = ?, description = ?, updated_at = ? WHERE id = ?",
-                name, description, Timestamp.from(Instant.now()), id);
+                name, description, AppSchema.at(Instant.now()), id);
     }
 
     public void markDeleted(long id) {
         initializer.requireReady();
-        jdbc.update("UPDATE " + report() + " SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.now()), id);
+        jdbc.update("UPDATE " + report() + " SET deleted_at = ? WHERE id = ?", AppSchema.at(Instant.now()), id);
     }
 
     public void setPublishedVersion(long id, int versionNumber) {
         jdbc.update("UPDATE " + report() + " SET published_version = ?, updated_at = ? WHERE id = ?",
-                versionNumber, Timestamp.from(Instant.now()), id);
+                versionNumber, AppSchema.at(Instant.now()), id);
     }
 
     public List<ReportVersion> findVersions(long reportId) {
@@ -98,9 +98,9 @@ public class ReportRepository {
         initializer.requireReady();
         jdbc.update("INSERT INTO " + version()
                 + " (report_id, version, status, inputs_schema, flow, template_html, template_css, page_settings, created_by, created_at, updated_at)"
-                + " VALUES (?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?::jsonb, ?, ?, ?)",
+                + " VALUES (?, ?, ?, " + schema.jsonParam() + ", " + schema.jsonParam() + ", ?, ?, " + schema.jsonParam() + ", ?, ?, ?)",
                 v.reportId(), v.version(), v.status().name(), json.write(v.inputs()), json.write(v.flow()),
-                v.templateHtml(), v.templateCss(), json.write(v.page()), v.createdBy(), Timestamp.from(v.createdAt()), Timestamp.from(v.updatedAt()));
+                v.templateHtml(), v.templateCss(), json.write(v.page()), v.createdBy(), AppSchema.at(v.createdAt()), AppSchema.at(v.updatedAt()));
         touch(v.reportId());
     }
 
@@ -109,9 +109,9 @@ public class ReportRepository {
                                String templateHtml, String templateCss, PageSettings page) {
         initializer.requireReady();
         int rows = jdbc.update("UPDATE " + version()
-                + " SET inputs_schema = ?::jsonb, flow = ?::jsonb, template_html = ?, template_css = ?, page_settings = ?::jsonb, updated_at = ?"
+                + " SET inputs_schema = " + schema.jsonParam() + ", flow = " + schema.jsonParam() + ", template_html = ?, template_css = ?, page_settings = " + schema.jsonParam() + ", updated_at = ?"
                 + " WHERE report_id = ? AND version = ? AND status = 'DRAFT'",
-                json.write(inputs), json.write(flow), templateHtml, templateCss, json.write(page), Timestamp.from(Instant.now()),
+                json.write(inputs), json.write(flow), templateHtml, templateCss, json.write(page), AppSchema.at(Instant.now()),
                 reportId, versionNumber);
         if (rows > 0) touch(reportId);
         return rows > 0;
@@ -119,7 +119,7 @@ public class ReportRepository {
 
     public boolean publish(long reportId, int versionNumber) {
         initializer.requireReady();
-        Timestamp now = Timestamp.from(Instant.now());
+        OffsetDateTime now = AppSchema.at(Instant.now());
         int rows = jdbc.update("UPDATE " + version() + " SET status = 'PUBLISHED', published_at = ?, updated_at = ?"
                 + " WHERE report_id = ? AND version = ? AND status = 'DRAFT'", now, now, reportId, versionNumber);
         if (rows > 0) setPublishedVersion(reportId, versionNumber);
@@ -127,14 +127,14 @@ public class ReportRepository {
     }
 
     private void touch(long reportId) {
-        jdbc.update("UPDATE " + report() + " SET updated_at = ? WHERE id = ?", Timestamp.from(Instant.now()), reportId);
+        jdbc.update("UPDATE " + report() + " SET updated_at = ? WHERE id = ?", AppSchema.at(Instant.now()), reportId);
     }
 
     private static Report mapReport(ResultSet rs) throws SQLException {
         Integer published = rs.getObject("published_version", Integer.class);
         return new Report(rs.getLong("id"), rs.getString("name"), rs.getString("description"),
                 rs.getString("owner_id"), rs.getString("owner_name"), published,
-                instant(rs, "created_at"), instant(rs, "updated_at"),
+                AppSchema.instant(rs, "created_at"), AppSchema.instant(rs, "updated_at"),
                 rs.getString("ready_made_id"), rs.getString("ready_made_version"));
     }
 
@@ -143,13 +143,8 @@ public class ReportRepository {
                 VersionStatus.valueOf(rs.getString("status")),
                 json.read(rs.getString("inputs_schema"), INPUTS),
                 json.read(rs.getString("flow"), FlowDefinition.class),
-                rs.getString("template_html"), rs.getString("template_css"),
+                AppSchema.text(rs, "template_html"), AppSchema.text(rs, "template_css"),
                 PageSettings.orDefaults(json.read(rs.getString("page_settings"), PageSettings.class)), rs.getString("created_by"),
-                instant(rs, "created_at"), instant(rs, "updated_at"), instant(rs, "published_at"));
-    }
-
-    static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp ts = rs.getTimestamp(column);
-        return ts == null ? null : ts.toInstant();
+                AppSchema.instant(rs, "created_at"), AppSchema.instant(rs, "updated_at"), AppSchema.instant(rs, "published_at"));
     }
 }

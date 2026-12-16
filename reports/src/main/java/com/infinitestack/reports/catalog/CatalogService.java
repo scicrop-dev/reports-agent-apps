@@ -34,7 +34,7 @@ public class CatalogService {
                           @Value("${infinitestack.plugin.internal-token:}") String internalToken,
                           @Value("${reports.catalog.cache-seconds:60}") long cacheSeconds) {
         this(internalToken == null || internalToken.isBlank()
-                        ? new InformationSchemaCatalogClient(blockQueries.jdbc())
+                        ? new InformationSchemaCatalogClient(blockQueries.jdbc(), blockQueries.isOracle())
                         : new HostCatalogClient(RestClient.builder().baseUrl(hostBaseUrl).build(), pluginId, internalToken),
                 Duration.ofSeconds(cacheSeconds));
         log.info("[reports] data catalog origin: {}", client.origin());

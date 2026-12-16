@@ -1,11 +1,11 @@
 {
   "plugin_id": "reports",
   "name": "Reports",
-  "version": "0.13.2",
+  "version": "0.15.0",
   "description": "Relatórios dinâmicos: Blocks liberados pelo catálogo de dados, Flows, templates HTML e preview.",
   "entrypoint": "com.infinitestack.reports.Application",
   "base_path": "/api/plugins/reports",
-  "supported_destination_databases": ["postgres"],
+  "supported_destination_databases": ["postgres", "oracle"],
   "requires_host_authentication": true,
   "requires_host_authorization": true,
   "requires_host_datasource": true,

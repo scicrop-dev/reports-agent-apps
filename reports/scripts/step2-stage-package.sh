@@ -14,6 +14,7 @@ fi
 # Sync templates from src (single source of truth)
 cp "$PLUGIN_ROOT/src/main/resources/templates/isp-index.html"  "$LAYOUT_ROOT/web/templates/"
 cp "$PLUGIN_ROOT/src/main/resources/templates/isp-status.html" "$LAYOUT_ROOT/web/templates/"
+cp "$PLUGIN_ROOT/src/main/resources/templates/isp-support.html" "$LAYOUT_ROOT/web/templates/"
 
 rm -rf "$BUILD_DIR/staging"
 mkdir -p "$BUILD_DIR/staging"
@@ -30,6 +31,7 @@ echo "[step2] Refreshing checksums.sha256..."
     config/plugin-permissions.json \
     web/templates/isp-index.html \
     web/templates/isp-status.html \
+    web/templates/isp-support.html \
     > checksums.sha256
 )
 echo "[step2] Staged at $STAGING_DIR"

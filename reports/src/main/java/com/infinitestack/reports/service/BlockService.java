@@ -17,6 +17,7 @@ import com.infinitestack.reports.catalog.BlockAvailabilityService;
 import com.infinitestack.reports.catalog.BlockRelease;
 import com.infinitestack.reports.catalog.CatalogService;
 import com.infinitestack.reports.catalog.CatalogSnapshot;
+import com.infinitestack.reports.config.DestinationDbProperties;
 import com.infinitestack.reports.dto.BlockView;
 import com.infinitestack.reports.engine.block.BlockRegistry;
 import com.infinitestack.reports.engine.block.ReportBlock;
@@ -39,14 +40,16 @@ public class BlockService {
     private final BlockAvailabilityService availability;
     private final BlockReleaseRepository releases;
     private final ObjectMapper mapper;
+    private final DestinationDbProperties db;
 
     public BlockService(BlockRegistry registry, CatalogService catalog, BlockAvailabilityService availability,
-                        BlockReleaseRepository releases, ObjectMapper mapper) {
+                        BlockReleaseRepository releases, ObjectMapper mapper, DestinationDbProperties db) {
         this.registry = registry;
         this.catalog = catalog;
         this.availability = availability;
         this.releases = releases;
         this.mapper = mapper;
+        this.db = db;
     }
 
     public List<BlockView> list(CurrentUser user) {
@@ -72,7 +75,7 @@ public class BlockService {
         ReportBlock block = registry.find(blockId).orElseThrow(() -> ApiException.notFound("Unknown block: " + blockId));
         // Decide on fresh data: releasing on a cached "available" that has since disappeared would be wrong.
         CatalogSnapshot snapshot = catalog.refresh();
-        BlockAvailability diagnosis = availability.check(block.definition(), snapshot);
+        BlockAvailability diagnosis = diagnose(block, snapshot);
         if (diagnosis.status() != AvailabilityStatus.AVAILABLE) {
             throw ApiException.conflict("Block " + blockId + " cannot be released: its data is " + diagnosis.status(),
                     diagnosis.problems());
@@ -110,11 +113,15 @@ public class BlockService {
                 problems.add("block " + blockId + " does not exist");
                 continue;
             }
+            BlockAvailability diagnosis = diagnose(block, snapshot);
+            if (diagnosis.status() == AvailabilityStatus.UNSUPPORTED) {
+                problems.add("block " + blockId + " cannot be used: " + String.join("; ", diagnosis.problems()));
+                continue;
+            }
             if (!released.containsKey(blockId)) {
                 problems.add("block " + blockId + " is not released");
                 continue;
             }
-            BlockAvailability diagnosis = availability.check(block.definition(), snapshot);
             if (diagnosis.status() != AvailabilityStatus.AVAILABLE) {
                 problems.add("block " + blockId + " has no usable data (" + diagnosis.status() + "): "
                         + String.join("; ", diagnosis.problems()));
@@ -124,9 +131,14 @@ public class BlockService {
     }
 
     private BlockView view(ReportBlock block, CatalogSnapshot snapshot, BlockRelease release) {
-        BlockAvailability diagnosis = availability.check(block.definition(), snapshot);
+        BlockAvailability diagnosis = diagnose(block, snapshot);
         boolean usable = release != null && diagnosis.status() == AvailabilityStatus.AVAILABLE;
         return new BlockView(block.definition(), block.docs(), diagnosis, release, usable);
+    }
+
+    private BlockAvailability diagnose(ReportBlock block, CatalogSnapshot snapshot) {
+        if (db.isOracle() && !block.supportsOracle()) return BlockAvailability.unsupported(block.definition().id(), snapshot);
+        return availability.check(block.definition(), snapshot);
     }
 
     private static void requireAdmin(CurrentUser user) {

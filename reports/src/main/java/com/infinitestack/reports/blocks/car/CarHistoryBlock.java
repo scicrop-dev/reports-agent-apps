@@ -38,11 +38,17 @@ public class CarHistoryBlock implements ReportBlock {
             + " LEFT JOIN " + Q_CONDICAO + " c ON c.id = v.condicao_id"
             + " WHERE i.cod_imovel = ?"
             + " ORDER BY v.valido_de";
+    static final String ORACLE_SQL = CarTables.oracle(SQL);
 
     private final BlockQueries queries;
 
     public CarHistoryBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -94,7 +100,7 @@ public class CarHistoryBlock implements ReportBlock {
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
         String codImovel = CarValues.codImovel(inputs);
-        List<Map<String, Object>> versions = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(SQL, (rs, n) -> {
+        List<Map<String, Object>> versions = queries.read(CarValues.QUERY_TIMEOUT, jdbc -> jdbc.query(queries.isOracle() ? ORACLE_SQL : SQL, (rs, n) -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("validFrom", CarValues.isoDate(rs, "valido_de"));
             item.put("validTo", CarValues.isoDate(rs, "valido_ate"));

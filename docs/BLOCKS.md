@@ -14,6 +14,23 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
 - Todo SQL é qualificado (`gold.<tabela>`), com parâmetros `?`. Nada de concatenar valores.
 - Os `DataRequirement`s listam **todas** as tabelas e colunas que o SQL lê. É isso que o gate do
   catálogo verifica antes de liberar e antes de cada execução.
+- **Oracle:** um Block só aparece como utilizável no Oracle se `supportsOracle()` devolver `true`. O padrão é
+  `false`: quem tem SQL só de PostgreSQL/PostGIS é listado com o motivo e não pode ser liberado. Um Block que
+  consulta os dois bancos escolhe o SQL por `BlockQueries.isOracle()`, com a versão Oracle (`ORACLE_..._SQL`) ao lado
+  da de PostGIS. Funcionam no Oracle todos os Blocks, menos `isgeosam-field-candidates` e `cropcal-field-calendar`. No
+  `report-area`, o dataset GIS falha com mensagem: o Oracle não tem a aba GIS da Data Library.
+  Para escrever um: nome da tabela por `BlockQueries.table(schema, tabela)` (`gold.x` → `GOLD_X`), booleano por
+  `BlockQueries.flag`, geometria por `OracleGeometry` (`param` manda os polígonos do GeoJSON, `VALID_PARAM` os
+  saneia e une, `hectares` mede, `unionHectares` mede a união de vários pedaços, `geoJson` lê) e, para mapas, por
+  `OracleMapGeometry` (simplifica e acha um ponto interno em Java); o SRID do parâmetro é o da coluna (Satellite Hub 4326, as outras bases 4674). Não use função do Spatial que rode na JVM do banco (`SDO_UTIL.FROM_GEOJSON`,
+  `TO_GEOJSON`): há instalação sem ela. Também não use `SDO_BUFFER`: com SRID geográfico ele pode voltar vazio sem erro.
+  Nem `RECTIFY_GEOMETRY` num multipolígono cujos polígonos se sobrepõem: ele descarta a parte em comum quando as bordas quase
+  coincidem. Um polígono por vez e `SDO_AGGR_UNION`, como faz o `VALID_PARAM`.
+  No BR Geo, os textos são `CLOB` (menos os da chave e do escopo da tabela): não servem para `=`, `GROUP BY` ou
+  `ORDER BY` sem `DBMS_LOB.SUBSTR`, e JSON e array também são texto. As linhas lidas por `BlockQueries.read` já vêm com
+  os tipos do Postgres (`OracleRowMapper`: inteiro como `Integer`/`Long`, `DATE` sem hora). Distância no Oracle é
+  esférica: difere até 0,5% da geodésica do PostGIS.
+  A tabela diária do NASA POWER não tem no Oracle o índice (lat, lon, dia), só (ano, bloco): filtre por `year` e `tile` (`PowerArea`).
 - Os outputs são JSON simples (String, Number, Boolean, Map, List). Geometria sai como GeoJSON
   (`ST_AsGeoJSON(geom, 6)`), em SIRGAS 2000 (SRID 4674, o das bases).
 - **Áreas em hectares** com `geography` (`ST_Area(geom::geography) / 1e4`) quando calculadas; as
@@ -24,6 +41,8 @@ estão desenhados em [BLOCKS-FUTURO.md](BLOCKS-FUTURO.md).
   versão que rodou.
 - Ids em kebab-case com prefixo da fonte (`car-...`, `brgeo-...`, `sathub-...`). Nomes e descrições
   em inglês (regra de idioma do AGENTS.md); o texto do relatório fica no template.
+  **Cada texto novo** (nome, descrição, portas e `docs()`) ganha uma linha com português e espanhol em
+  `static/app/messages-blocks.js`; o `TextsTest` falha enquanto faltar.
 - **Todo Block de produto documenta-se em `docs()`** (`BlockDocs`): categoria (o grupo da paleta do
   editor), resumo, como funciona, como ligar, limitações, fonte dos dados e um exemplo de template
   (`<node>` vira o id do nó). É o que a pessoa que monta o Flow lê no inspetor e na tela de Blocks.

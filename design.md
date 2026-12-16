@@ -2,6 +2,10 @@
 
 Guia de design e UX para construir Agent Apps que **parecem nativos** do InfiniteStack (IS). O [README.md](README.md) cobre o contrato técnico (empacotamento `.ispz`, manifest, datasource, build). Este documento cobre o que torna um app **coeso visualmente** com o ecossistema IS e o que é necessário criar para um novo app seguir essa identidade.
 
+> **O `reports/` segue o design novo dos Agent Apps**: o kit `static/isp-shell/` (barra do app, menu lateral,
+> tabela, idiomas, temas), descrito no `design.md` do contrato em `infinitestack-agent-apps`. Onde este
+> documento diverge do kit (header, sidebar, cores, botão, idioma da tela), vale o kit.
+
 > Referências vivas: o `reports/` deste repositório e, no repositório `infinitestack-agent-apps`, os apps `recomendador-manejo` e `satellite-hub-viewer`. Quando em dúvida, copie deles.
 
 ---

@@ -19,8 +19,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.infinitestack.reports.blocks.brgeo.BrGeoCropProgressBlock;
-import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherDailyBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherRainfallBlockAccess;
 import com.infinitestack.reports.blocks.car.ReportAreaBlock;
@@ -29,66 +27,32 @@ import com.infinitestack.reports.blocks.sathub.SatelliteHubIndexSeriesBlock;
 import com.infinitestack.reports.engine.block.BlockPort;
 import com.infinitestack.reports.engine.block.BlockQueries;
 import com.infinitestack.reports.engine.block.ReportBlock;
-import com.zaxxer.hikari.HikariDataSource;
+import com.infinitestack.reports.support.AgentAppTestTables;
 
 /**
- * The SQL of the ZARC, CONAB, BR Weather and Satellite Hub series Blocks, and the polygon path of
+ * The SQL of the BR Weather and Satellite Hub series Blocks, and the polygon path of
  * report-area, against synthetic tables with the columns the
- * source apps create (br-geo-agent-app, br-weather-agent-app), in a disposable PostGIS. Runs only
+ * source apps create (br-weather-agent-app), in a disposable PostGIS. Runs only
  * with REPORTS_TEST_DB_URL (+ _USER, _PASSWORD), like the end-to-end test. It creates the gold tables
  * only when none of them exists, and drops what it created: pointed at a database that has the real
  * tables, it is skipped instead of touching them.
  */
 class SourceBlocksSyntheticDbTest {
 
-    static final List<String> TABLES = List.of("br_geo_agent_app_zarc_risk", "br_geo_agent_app_conab_crop_progress",
-            "br_weather_agent_app_nasa_power_cell", "br_weather_agent_app_nasa_power_daily", "br_weather_agent_app_chirps_day",
-            "satellite_hub_areas", "satellite_hub_analytics_indices", "satellite_hub_analytics_values");
+    static final List<String> SATHUB_TABLES = List.of("satellite_hub_areas", "satellite_hub_analytics_indices", "satellite_hub_analytics_values");
 
-    static HikariDataSource dataSource;
+    static AgentAppTestTables tables;
     static JdbcTemplate jdbc;
     static BlockQueries queries;
     static Path lake;
-    static boolean created;
 
     @BeforeAll
     static void createTables() throws Exception {
-        String url = System.getenv("REPORTS_TEST_DB_URL");
-        assumeTrue(url != null && !url.isBlank(), "REPORTS_TEST_DB_URL not set");
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(url);
-        dataSource.setUsername(System.getenv().getOrDefault("REPORTS_TEST_DB_USER", "postgres"));
-        dataSource.setPassword(System.getenv().getOrDefault("REPORTS_TEST_DB_PASSWORD", ""));
-        dataSource.setMaximumPoolSize(2);
-        jdbc = new JdbcTemplate(dataSource);
-        for (String table : TABLES) {
-            Integer exists = jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'gold' AND table_name = ?",
-                    Integer.class, table);
-            assumeTrue(exists == 0, "gold." + table + " already exists: not a disposable database");
-        }
-        created = true;
-        jdbc.execute("CREATE EXTENSION IF NOT EXISTS postgis");
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS gold");
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_zarc_risk (id bigserial PRIMARY KEY, season text NOT NULL, crop text NOT NULL,"
-                + " cropping_system text NOT NULL, climate_type text NOT NULL, uf varchar(2) NOT NULL, ordinance text NOT NULL,"
-                + " ordinance_date date, cd_mun varchar(7), municipality text NOT NULL, cultivar_group text NOT NULL, soil text NOT NULL,"
-                + " risk smallint[] NOT NULL, valid_to timestamptz)");
-        jdbc.execute("CREATE INDEX ON gold.br_geo_agent_app_zarc_risk (season, crop, cropping_system, climate_type, uf)");
-        jdbc.execute("CREATE TABLE gold.br_geo_agent_app_conab_crop_progress (id bigserial PRIMARY KEY, crop text NOT NULL, season text NOT NULL,"
-                + " operation text NOT NULL, state text NOT NULL, measure text NOT NULL, week_end date NOT NULL, pct_done numeric(6,4),"
-                + " source_week date NOT NULL, source_page text NOT NULL, valid_to timestamptz)");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_cell (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, tile text NOT NULL, elevation_m numeric(8,2), geom geometry(MultiPolygon, 4674), valid_to timestamptz)");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_nasa_power_daily (id bigserial PRIMARY KEY, lat numeric(6,3) NOT NULL,"
-                + " lon numeric(7,3) NOT NULL, day date NOT NULL, year smallint NOT NULL, tile text NOT NULL, t2m numeric(9,3), t2m_max numeric(9,3),"
-                + " t2m_min numeric(9,3), rh2m numeric(9,3), ws2m numeric(9,3), allsky_sfc_sw_dwn numeric(9,3), prectotcorr numeric(9,3),"
-                + " valid_to timestamptz)");
-        jdbc.execute("CREATE UNIQUE INDEX ON gold.br_weather_agent_app_nasa_power_daily (lat, lon, day) WHERE valid_to IS NULL");
-        jdbc.execute("CREATE TABLE gold.br_weather_agent_app_chirps_day (id bigserial PRIMARY KEY, day date NOT NULL, year smallint NOT NULL,"
-                + " month smallint NOT NULL, variant text NOT NULL, source_url text NOT NULL, path text NOT NULL, size_bytes bigint NOT NULL,"
-                + " sha256 text NOT NULL, width integer NOT NULL, height integer NOT NULL, west double precision NOT NULL,"
-                + " south double precision NOT NULL, east double precision NOT NULL, north double precision NOT NULL, crs text NOT NULL,"
-                + " nodata double precision NOT NULL, valid_to timestamptz)");
+        tables = AgentAppTestTables.create("br_weather_agent_app_", "nasa_power_cell", "nasa_power_daily", "chirps_day");
+        jdbc = tables.jdbc();
+        queries = tables.queries();
+        lake = Files.createTempDirectory("chirps-lake");
+        if (tables.oracle) return; // Satellite Hub on Oracle is in SatelliteHubSyntheticDbTest
         jdbc.execute("CREATE TABLE gold.satellite_hub_areas (id bigserial PRIMARY KEY, farm_name text, block_name text, parcel_name text,"
                 + " area_ha numeric, geom geometry(MultiPolygon, 4326))");
         jdbc.execute("CREATE TABLE gold.satellite_hub_analytics_indices (id bigserial PRIMARY KEY, slug text, name text, description text,"
@@ -96,14 +60,14 @@ class SourceBlocksSyntheticDbTest {
         jdbc.execute("CREATE TABLE gold.satellite_hub_analytics_values (index_id bigint, area_id bigint, acquired_at timestamptz, mean double precision,"
                 + " min_value double precision, max_value double precision, p10 double precision, p90 double precision, valid_pixels integer,"
                 + " valid_area_pct double precision)");
-        queries = new BlockQueries(dataSource);
-        lake = Files.createTempDirectory("chirps-lake");
     }
 
     @AfterAll
     static void dropTables() throws Exception {
-        if (created) for (String table : TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
-        if (dataSource != null) dataSource.close();
+        if (tables != null) {
+            if (!tables.oracle) for (String table : SATHUB_TABLES) jdbc.execute("DROP TABLE IF EXISTS gold." + table);
+            tables.close();
+        }
         if (lake != null) {
             try (var files = Files.walk(lake)) {
                 files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
@@ -125,115 +89,6 @@ class SourceBlocksSyntheticDbTest {
     static Map<String, Object> box(double west, double south, double east, double north) {
         return Map.of("type", "Polygon", "coordinates", List.of(List.of(List.of(west, south), List.of(east, south),
                 List.of(east, north), List.of(west, north), List.of(west, south))));
-    }
-
-    static String riskArray(int value, int... periods) {
-        int[] risk = new int[36];
-        for (int p : periods) risk[p - 1] = value;
-        StringBuilder out = new StringBuilder("{");
-        for (int i = 0; i < 36; i++) out.append(i == 0 ? "" : ",").append(risk[i]);
-        return out.append("}").toString();
-    }
-
-    // ---------------------------------------------------------------- ZARC
-
-    @Test
-    void zarcTakesTheLatestSeasonOfTheCropInTheMunicipality() throws Exception {
-        String insert = "INSERT INTO gold.br_geo_agent_app_zarc_risk (season, crop, cropping_system, climate_type, uf, ordinance,"
-                + " ordinance_date, cd_mun, municipality, cultivar_group, soil, risk) VALUES (?, ?, 'Sequeiro', 'Não se aplica', ?, ?, ?, ?, ?, ?, ?, ?::smallint[])";
-        // Soja in Rio Branco: 2025/2026 and 2026/2027; the window crosses the turn of the year
-        jdbc.update(insert, "2025/2026", "Soja", "AC", "100", java.sql.Date.valueOf("2025-07-01"), "1200401", "Rio Branco", "Grupo I", "AD3",
-                riskArray(20, 30, 31));
-        jdbc.update(insert, "2026/2027", "Soja", "AC", "193", java.sql.Date.valueOf("2026-07-03"), "1200401", "Rio Branco", "Grupo I", "AD3",
-                riskArray(20, 29, 30, 31, 32, 33, 34, 35, 36, 1, 2));
-        jdbc.update(insert, "2026/2027", "Soja", "AC", "193", java.sql.Date.valueOf("2026-07-03"), "1200401", "Rio Branco", "Grupo I", "AD1",
-                riskArray(0));
-        jdbc.update(insert, "2026/2027", "Soja", "AC", "193", java.sql.Date.valueOf("2026-07-03"), "1200302", "Xapuri", "Grupo I", "AD3",
-                riskArray(30, 30));
-        jdbc.update(insert, "2026/2027", "Milho 2ª safra", "MT", "201", java.sql.Date.valueOf("2026-07-10"), "5107065", "Querência", "Grupo II", "AD4",
-                riskArray(20, 3, 4, 5));
-        jdbc.execute("UPDATE gold.br_geo_agent_app_zarc_risk SET risk[33] = 30 WHERE season = '2026/2027' AND cd_mun = '1200401' AND soil = 'AD3'");
-
-        BrGeoZarcRiskBlock block = new BrGeoZarcRiskBlock(queries);
-        Map<String, Object> out = run(block, Map.of("municipalityIbge", 1200401, "crop", "SOJA"));
-        assertEquals(true, out.get("found"));
-        assertEquals("2026/2027", out.get("season"));
-        assertEquals("193", out.get("ordinance"));
-        assertEquals("2026-07-03", out.get("ordinanceDate"));
-        assertEquals(2, out.get("count"));
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
-        Map<String, Object> ad3 = rows.stream().filter(r -> "AD3".equals(r.get("soil"))).findFirst().orElseThrow();
-        assertEquals(10, ad3.get("indicatedPeriods"));
-        assertEquals(20, ad3.get("lowestRisk"));
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> windows = (List<Map<String, Object>>) ad3.get("windows");
-        assertEquals(List.of("11/10 a 20/11 (20%)", "21/11 a 30/11 (30%)", "01/12 a 20/01 (20%)"),
-                windows.stream().map(w -> w.get("label")).toList());
-        Map<String, Object> ad1 = rows.stream().filter(r -> "AD1".equals(r.get("soil"))).findFirst().orElseThrow();
-        assertEquals(List.of(), ad1.get("windows"));
-        assertEquals(36, ((List<?>) out.get("periods")).size());
-        assertTrue(((List<?>) out.get("availableCrops")).contains("Milho 2ª safra"));
-
-        Map<String, Object> older = run(block, Map.of("municipalityIbge", 1200401, "crop", "soja", "season", "2025/2026"));
-        assertEquals("100", older.get("ordinance"));
-
-        Map<String, Object> milho = run(block, Map.of("municipalityIbge", 5107065, "crop", "milho 2a safra"));
-        assertEquals(true, milho.get("found"), String.valueOf(milho.get("message")));
-        assertEquals("MT", milho.get("uf"));
-
-        Map<String, Object> soil = run(block, Map.of("municipalityIbge", 1200401, "crop", "Soja", "soil", "ad1"));
-        assertEquals(1, soil.get("count"));
-
-        Map<String, Object> unknown = run(block, Map.of("municipalityIbge", 1200401, "crop", "Café"));
-        assertEquals(false, unknown.get("found"));
-        assertTrue(((String) unknown.get("message")).contains("no crop 'Café'"), (String) unknown.get("message"));
-
-        Map<String, Object> elsewhere = run(block, Map.of("municipalityIbge", 1100205, "crop", "Soja"));
-        assertEquals(false, elsewhere.get("found"));
-        assertEquals("RO", elsewhere.get("uf"));
-    }
-
-    // ---------------------------------------------------------------- CONAB
-
-    @Test
-    void conabKeepsTheNewestWeekOfEachCropInTheState() throws Exception {
-        String insert = "INSERT INTO gold.br_geo_agent_app_conab_crop_progress (crop, season, operation, state, measure, week_end, pct_done,"
-                + " source_week, source_page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '/page')";
-        LocalDate week = LocalDate.parse("2026-10-24");
-        jdbc.update(insert, "Soja", "2026/27", "sowing", "Mato Grosso", "pct_done", java.sql.Date.valueOf(week), 0.452, java.sql.Date.valueOf(week));
-        jdbc.update(insert, "Soja", "2026/27", "sowing", "Mato Grosso", "pct_done", java.sql.Date.valueOf(week.minusDays(7)), 0.301, java.sql.Date.valueOf(week));
-        jdbc.update(insert, "Soja", "2026/27", "sowing", "Mato Grosso", "pct_done", java.sql.Date.valueOf(week.minusDays(364)), 0.55, java.sql.Date.valueOf(week));
-        jdbc.update(insert, "Soja", "2026/27", "sowing", "Mato Grosso", "avg_5y", java.sql.Date.valueOf(week), 0.4, java.sql.Date.valueOf(week));
-        // an old harvest, finished months ago: dropped by maxAgeDays
-        jdbc.update(insert, "Milho 2ª safra", "2025/26", "harvest", "Mato Grosso", "pct_done", java.sql.Date.valueOf("2026-07-25"), 1.0,
-                java.sql.Date.valueOf("2026-07-25"));
-        jdbc.update(insert, "Soja", "2026/27", "sowing", "Paraná", "pct_done", java.sql.Date.valueOf(week), 0.7, java.sql.Date.valueOf(week));
-
-        BrGeoCropProgressBlock block = new BrGeoCropProgressBlock(queries);
-        Map<String, Object> out = run(block, Map.of("uf", "mt"));
-        assertEquals(true, out.get("found"));
-        assertEquals("Mato Grosso", out.get("state"));
-        assertEquals("2026-10-24", out.get("latestWeekEnd"));
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> items = (List<Map<String, Object>>) out.get("items");
-        assertEquals(1, items.size());
-        Map<String, Object> soja = items.get(0);
-        assertEquals("Semeadura", soja.get("operationLabel"));
-        assertEquals(45.2, soja.get("pctDone"));
-        assertEquals(30.1, soja.get("previousWeekPct"));
-        assertEquals(15.1, soja.get("weekChangePoints"));
-        assertEquals(55.0, soja.get("lastYearPct"));
-        assertEquals(40.0, soja.get("avg5yPct"));
-        assertEquals(5.2, soja.get("vsAvg5yPoints"));
-        assertEquals(2, ((List<?>) soja.get("series")).size(), "last year's point is not part of this campaign");
-
-        Map<String, Object> withHarvest = run(block, Map.of("uf", "Mato Grosso", "maxAgeDays", 200));
-        assertEquals(2, withHarvest.get("count"));
-
-        Map<String, Object> none = run(block, Map.of("uf", "AC"));
-        assertEquals(false, none.get("found"));
-        assertEquals(List.of("Mato Grosso", "Paraná"), none.get("availableStates"));
     }
 
     // ---------------------------------------------------------------- NASA POWER
@@ -352,6 +207,7 @@ class SourceBlocksSyntheticDbTest {
 
     @Test
     void indexSeriesTakesAFromToWindow() throws Exception {
+        assumeTrue(!tables.oracle, "Satellite Hub on Oracle is in SatelliteHubSyntheticDbTest");
         jdbc.update("INSERT INTO gold.satellite_hub_areas (id, farm_name, block_name, parcel_name, area_ha, geom)"
                 + " VALUES (1, 'F', 'B', 'T1', 100, ST_Multi(ST_MakeEnvelope(-52.2, -12.7, -52.1, -12.6, 4326)))");
         jdbc.update("INSERT INTO gold.satellite_hub_analytics_indices (id, slug, name, description, collection, enabled)"

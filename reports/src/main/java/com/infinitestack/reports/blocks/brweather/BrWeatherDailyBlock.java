@@ -52,6 +52,11 @@ public class BrWeatherDailyBlock implements ReportBlock {
     }
 
     @Override
+    public boolean supportsOracle() {
+        return true;
+    }
+
+    @Override
     public BlockDefinition definition() {
         return new BlockDefinition("brweather-daily-weather", "Daily weather (NASA POWER)",
                 "NASA POWER daily temperature, humidity, wind and radiation over an area, with a summary of the period and a temperature chart",
@@ -94,8 +99,8 @@ public class BrWeatherDailyBlock implements ReportBlock {
                         BlockPort.required("chart", DataType.STRING,
                                 "PNG chart of the daily mean temperature with the minimum to maximum band, as a data:image/png;base64 URL")),
                 List.of(
-                        requirement(POWER_CELL, "lat", "lon", "elevation_m", "geom", "valid_to"),
-                        requirement(POWER_DAILY, "lat", "lon", "day", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
+                        requirement(POWER_CELL, "lat", "lon", "tile", "elevation_m", "geom", "valid_to"),
+                        requirement(POWER_DAILY, "lat", "lon", "day", "year", "tile", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
                                 "allsky_sfc_sw_dwn", "prectotcorr", "valid_to")),
                 Duration.ofSeconds(30));
     }
@@ -130,13 +135,13 @@ public class BrWeatherDailyBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrWeatherTables.geoJson(inputs.get("geometry"));
+        Object geometry = inputs.get("geometry");
         LocalDate from = date(inputs.get("from"));
         LocalDate to = date(inputs.get("to"));
         int days = inputs.get("days") instanceof Number n ? Math.max(1, Math.min(MAX_DAYS, n.intValue())) : DEFAULT_DAYS;
 
         return queries.read(QUERY_TIMEOUT, jdbc -> {
-            PowerArea area = PowerArea.find(jdbc, geoJson);
+            PowerArea area = PowerArea.find(queries, jdbc, geometry);
             if (area == null) return notFound("the area is outside the NASA POWER cells BR Weather loaded (Brazil)", List.of(), false);
 
             LocalDate latest = area.latest(jdbc);

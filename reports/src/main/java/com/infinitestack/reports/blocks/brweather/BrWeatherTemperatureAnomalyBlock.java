@@ -17,8 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import com.infinitestack.reports.blocks.brweather.PowerArea.Window;
 import com.infinitestack.reports.engine.DataType;
 import com.infinitestack.reports.engine.block.BlockDefinition;
 import com.infinitestack.reports.engine.block.BlockDocs;
@@ -47,13 +49,13 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
     static final Duration QUERY_TIMEOUT = Duration.ofSeconds(40);
 
     /**
-     * Weighted area means per window year and day. {@code %s}: the VALUES rows of the cells, then
-     * of the windows. The LATERAL subquery with OFFSET 0 is not flattened, so each cell and window is
+     * Weighted area means per window year and day. {@code %s}: the rows of the cells, then the
+     * VALUES rows of the windows. The LATERAL subquery with OFFSET 0 is not flattened, so each cell and window is
      * an index range scan on the current-row index (lat, lon, day): with a plain join the planner
      * took a sequential scan of the whole table (measured on 3.1 million rows: 3 to 15 s against
      * 37 ms for 4 cells x 30 days and 1.4 s for 60 cells x 366 days).
      */
-    static final String CLIMATOLOGY_SQL = "WITH cells(lat, lon, weight) AS (VALUES %s),"
+    static final String CLIMATOLOGY_SQL = "WITH cells(lat, lon, weight) AS (%s),"
             + " w(y, f, t) AS (VALUES %s)"
             + " SELECT w.y, d.day,"
             + " sum(d.t2m * c.weight) / nullif(sum(CASE WHEN d.t2m IS NOT NULL THEN c.weight END), 0) AS t2m,"
@@ -63,13 +65,15 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
             + " WHERE x.lat = c.lat AND x.lon = c.lon AND x.day BETWEEN w.f AND w.t AND x.valid_to IS NULL OFFSET 0) d"
             + " GROUP BY w.y, d.day ORDER BY w.y, d.day";
 
-    /** A climatology window: the period shifted to another year, labelled by the year it starts in. */
-    record Window(int year, LocalDate from, LocalDate to) {}
-
     private final BlockQueries queries;
 
     public BrWeatherTemperatureAnomalyBlock(BlockQueries queries) {
         this.queries = queries;
+    }
+
+    @Override
+    public boolean supportsOracle() {
+        return true;
     }
 
     @Override
@@ -115,8 +119,8 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
                                 "one per year used, oldest first: {year, meanT2m, meanT2mMax, meanT2mMin, current} (year the window starts in;"
                                         + " current = the window is the period itself)")),
                 List.of(
-                        requirement(POWER_CELL, "lat", "lon", "elevation_m", "geom", "valid_to"),
-                        requirement(POWER_DAILY, "lat", "lon", "day", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
+                        requirement(POWER_CELL, "lat", "lon", "tile", "elevation_m", "geom", "valid_to"),
+                        requirement(POWER_DAILY, "lat", "lon", "day", "year", "tile", "t2m", "t2m_max", "t2m_min", "rh2m", "ws2m",
                                 "allsky_sfc_sw_dwn", "prectotcorr", "valid_to")),
                 Duration.ofSeconds(60));
     }
@@ -155,14 +159,14 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
 
     @Override
     public Map<String, Object> execute(Map<String, Object> inputs, ExecutionMetadata metadata) {
-        String geoJson = BrWeatherTables.geoJson(inputs.get("geometry"));
+        Object geometry = inputs.get("geometry");
         LocalDate from = BrWeatherDailyBlock.date(inputs.get("from"));
         LocalDate to = BrWeatherDailyBlock.date(inputs.get("to"));
         int days = inputs.get("days") instanceof Number n ? Math.max(1, Math.min(MAX_DAYS, n.intValue())) : DEFAULT_DAYS;
 
         return queries.read(QUERY_TIMEOUT, jdbc -> {
             Map<String, Object> out = new HashMap<>();
-            PowerArea area = PowerArea.find(jdbc, geoJson);
+            PowerArea area = PowerArea.find(queries, jdbc, geometry);
             if (area == null) return notFound(out, "the area is outside the NASA POWER cells BR Weather loaded (Brazil)");
             out.put("cells", area.cells);
             out.put("nearestCell", area.nearest);
@@ -180,14 +184,8 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
             List<Window> windows = windows(start, end, latest);
             if (windows.isEmpty()) return notFound(out, "no complete year since " + FIRST_YEAR + " for the window " + start + " to " + end);
 
-            List<Object> args = new ArrayList<>(area.cellArgs);
-            for (Window w : windows) {
-                args.add(w.year());
-                args.add(java.sql.Date.valueOf(w.from()));
-                args.add(java.sql.Date.valueOf(w.to()));
-            }
-            String windowValues = String.join(", ", Collections.nCopies(windows.size(), "(?::int, ?::date, ?::date)"));
-            List<Map<String, Object>> rows = jdbc.queryForList(String.format(CLIMATOLOGY_SQL, area.values, windowValues), args.toArray());
+            List<Map<String, Object>> rows = queries.isOracle() ? area.oracleDaily(jdbc, windows, List.of("t2m", "t2m_max", "t2m_min"))
+                    : climatology(jdbc, area, windows);
 
             out.putAll(compare(period, windows, rows, start));
             if (period.isEmpty()) return notFound(out, "no NASA POWER day for the area between " + start + " and " + end + " (latest loaded: " + latest + ")");
@@ -197,6 +195,17 @@ public class BrWeatherTemperatureAnomalyBlock implements ReportBlock {
             out.put("message", null);
             return ordered(out);
         });
+    }
+
+    private static List<Map<String, Object>> climatology(JdbcTemplate jdbc, PowerArea area, List<Window> windows) {
+        List<Object> args = new ArrayList<>(area.cellArgs);
+        for (Window w : windows) {
+            args.add(w.year());
+            args.add(java.sql.Date.valueOf(w.from()));
+            args.add(java.sql.Date.valueOf(w.to()));
+        }
+        String windowValues = String.join(", ", Collections.nCopies(windows.size(), "(?::int, ?::date, ?::date)"));
+        return jdbc.queryForList(String.format(CLIMATOLOGY_SQL, area.values, windowValues), args.toArray());
     }
 
     /**
