@@ -43,6 +43,7 @@ import com.infinitestack.reports.blocks.brgeo.BrGeoBiomesBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProductionBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoCropProgressBlock;
 import com.infinitestack.reports.blocks.brgeo.BrGeoZarcRiskBlock;
+import com.infinitestack.reports.blocks.brgeo.EnvironmentalOverlapsBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherDailyBlock;
 import com.infinitestack.reports.blocks.brweather.BrWeatherRainfallBlockAccess;
 import com.infinitestack.reports.blocks.brgeo.BrGeoDeterAlertsBlock;
@@ -85,7 +86,7 @@ class ReadyMadeAgainstRealBlocksTest {
                 new BrGeoSoilUnitsBlock(null), new BrGeoSoilProfilesBlock(null), new BrGeoCensusEvidenceBlock(null),
                 new BrGeoCropProductionHistoryBlock(null), new BrGeoZarcCultivarsBlock(null),
                 new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null),
-                new SkillsLabPythonBlock(null));
+                new SkillsLabPythonBlock(null), new EnvironmentalOverlapsBlock(null));
     }
 
     @Test

@@ -1287,7 +1287,7 @@ propósito, do desenho conceitual acima. A ordem das fases está em [ROADMAP.md]
 | `template` | `TemplateRenderer` (Mustache estrito via JMustache), `TemplateScope` (variáveis conhecidas antes de rodar), `HtmlSanitizer` (jsoup, allowlist) |
 | `output` | `PdfRenderer` + `OpenHtmlToPdfRenderer` |
 | `blocks.car` | Blocks do CAR (contratos em [BLOCKS.md](BLOCKS.md)): `CarPropertyBlock`, `CarPropertyGeometryBlock`, `CarEnvironmentalLayersBlock`, `CarOverlapsBlock`, `CarHistoryBlock`, `CarPropertyMapBlock` + `PropertyMapRenderer` (Java2D); `ReportAreaBlock` (`report-area`: CAR, polígono ou dado GIS, §47.5.1); `CarTables`, `CarValues` |
-| `blocks.brgeo` | Blocks do BR Geo ([BLOCKS.md](BLOCKS.md) §3): `BrGeoMunicipalitiesBlock`, `BrGeoBiomesBlock`, `BrGeoEmbargoesBlock`, `BrGeoDeterAlertsBlock`, `BrGeoProdesBlock`, `BrGeoCropProductionBlock`, `BrGeoZarcRiskBlock` (ZARC), `BrGeoCropProgressBlock` (CONAB); `MonitoringCoverage` (cobertura DETER/PRODES por bioma), `BrazilianStates` (UF: código IBGE, sigla, nome), `BrGeoTables`, `BrGeoValues` |
+| `blocks.brgeo` | Blocks do BR Geo ([BLOCKS.md](BLOCKS.md) §3): `BrGeoMunicipalitiesBlock`, `BrGeoBiomesBlock`, `BrGeoEmbargoesBlock`, `BrGeoDeterAlertsBlock`, `BrGeoProdesBlock`, `BrGeoCropProductionBlock`, `BrGeoZarcRiskBlock` (ZARC), `BrGeoCropProgressBlock` (CONAB), `EnvironmentalOverlapsBlock` (cruza BR Geo e CAR; mapas no `OverlapMapRenderer`); `MonitoringCoverage` (cobertura DETER/PRODES por bioma), `BrazilianStates` (UF: código IBGE, sigla, nome), `BrGeoTables`, `BrGeoValues` |
 | `blocks.brweather` | Blocks do BR Weather ([BLOCKS.md](BLOCKS.md) §3.1): `BrWeatherDailyBlock` (NASA POWER, gráfico com `IndexSeriesChart`), `BrWeatherRainfallBlock` (CHIRPS, lê os recortes do lake sob `reports.brweather.chirps-dir` com `HttpCogReader` + `LocalFileRangeFetcher`), `DailyBarChart`, `BrWeatherTables` |
 | `blocks.sathub` | `SatelliteHubIndexSeriesBlock` ([BLOCKS.md](BLOCKS.md) §4) + `IndexSeriesChart` (Java2D); `SatelliteHubLatestImageBlock` (`sathub-latest-image`: última imagem Sentinel-2 lida na hora, índices com as fórmulas do Satellite Hub) |
 | `blocks.sathub.imagery` | Leitura de Sentinel-2 sem dependência nova: `SceneSearch`/`EarthSearchClient` (STAC), `SceneSelector`, `CogReader`/`HttpCogReader` + `RangeFetcher`/`HttpRangeFetcher` (COG por HTTP Range), `Utm`, `RasterGrid`/`Raster`, `PolygonMask`, `IndexFormula`, `IndexStats`, `Palette`, `ImageryRenderer` (PNGs) |
@@ -1350,7 +1350,10 @@ POST /ready-made/{id}/instantiate          body {name?, description?} → 201 Re
   `reports.block-datasource.*` aponta os Blocks para outro banco (ex.: dev com o CAR real).
 - O template tem o namespace reservado `{{report.*}}`: `name`, `version`, `executionId` (vazio em
   preview), `generatedAt` (dd/MM/yyyy HH:mm, America/Sao_Paulo) e `generatedAtIso`. Num resultado
-  renderizado de novo, a data é a da execução, não a da nova renderização.
+  renderizado de novo, a data é a da execução, não a da nova renderização. A seção
+  `{{#report.number}}{{x.area}}{{/report.number}}` escreve o número de dentro em pt-BR (`1.983,76`:
+  milhar com ponto, até duas casas com vírgula); texto que não é número sai como está. É opcional,
+  por campo: ano, código IBGE, coordenada e valores usados em `style` continuam crus.
 
 ## 47.5 Onde a implementação difere do desenho
 

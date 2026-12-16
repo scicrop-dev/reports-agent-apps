@@ -30,6 +30,13 @@ public final class BrGeoTables {
     public static final String PEDOLOGY_ANALYSIS = "br_geo_agent_app_ibge_pedology_analysis";
     public static final String CENSUS_ROUTE = "br_geo_agent_app_census2017_route";
     public static final String CENSUS_CNEFE = "br_geo_agent_app_census2017_cnefe";
+    public static final String CONSERVATION_UNIT = "br_geo_agent_app_mma_conservation_unit";
+    public static final String INDIGENOUS_LAND = "br_geo_agent_app_funai_indigenous_land";
+    public static final String INDIGENOUS_LAND_STUDY = "br_geo_agent_app_funai_indigenous_land_study";
+    public static final String QUILOMBOLA_TERRITORY = "br_geo_agent_app_incra_quilombola_territory";
+    public static final String RIVER_SEGMENT = "br_geo_agent_app_ana_river_segment";
+    /** Control table: one row per source and partition, with the version loaded and when it was checked. */
+    public static final String TASK = "br_geo_agent_app_task";
 
     public static final String Q_MUNICIPALITY = SCHEMA + "." + MUNICIPALITY;
     public static final String Q_BIOME = SCHEMA + "." + BIOME;
@@ -48,6 +55,12 @@ public final class BrGeoTables {
     public static final String Q_PEDOLOGY_ANALYSIS = SCHEMA + "." + PEDOLOGY_ANALYSIS;
     public static final String Q_CENSUS_ROUTE = SCHEMA + "." + CENSUS_ROUTE;
     public static final String Q_CENSUS_CNEFE = SCHEMA + "." + CENSUS_CNEFE;
+    public static final String Q_CONSERVATION_UNIT = SCHEMA + "." + CONSERVATION_UNIT;
+    public static final String Q_INDIGENOUS_LAND = SCHEMA + "." + INDIGENOUS_LAND;
+    public static final String Q_INDIGENOUS_LAND_STUDY = SCHEMA + "." + INDIGENOUS_LAND_STUDY;
+    public static final String Q_QUILOMBOLA_TERRITORY = SCHEMA + "." + QUILOMBOLA_TERRITORY;
+    public static final String Q_RIVER_SEGMENT = SCHEMA + "." + RIVER_SEGMENT;
+    public static final String Q_TASK = SCHEMA + "." + TASK;
 
     /** A requirement on one of the BR Geo tables, listing the columns the Block's SQL reads. */
     public static DataRequirement requirement(String table, String... columns) {

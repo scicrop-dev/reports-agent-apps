@@ -1,5 +1,9 @@
 package com.infinitestack.reports.engine.flow;
 
+import com.samskivert.mustache.Mustache;
+
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,6 +57,7 @@ public final class ExecutionContext {
     /**
      * The {@code report} namespace: name, version, execution number (null in a preview) and when it
      * was generated, formatted for reading (dd/MM/yyyy HH:mm, America/Sao_Paulo) and as ISO-8601.
+     * {@code {{#report.number}}...{{/report.number}}} writes the number inside as pt-BR (1.983,76).
      */
     public static Map<String, Object> reportMetadata(String name, int version, Long executionId, java.time.Instant generatedAt) {
         Map<String, Object> report = new LinkedHashMap<>();
@@ -62,6 +67,20 @@ public final class ExecutionContext {
         report.put("generatedAt", java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
                 .withZone(java.time.ZoneId.of("America/Sao_Paulo")).format(generatedAt));
         report.put("generatedAtIso", generatedAt.toString());
+        report.put("number", NUMBER);
         return report;
     }
+
+    /** Thousands with a dot, up to two decimals with a comma; text that is not a number goes as it is. */
+    static final Mustache.Lambda NUMBER = (fragment, out) -> {
+        String text = fragment.execute().trim();
+        String formatted;
+        try {
+            DecimalFormat format = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(java.util.Locale.forLanguageTag("pt-BR")));
+            formatted = text.isEmpty() ? text : format.format(Double.parseDouble(text));
+        } catch (NumberFormatException e) {
+            formatted = text;
+        }
+        out.write(formatted);
+    };
 }

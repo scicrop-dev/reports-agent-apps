@@ -50,18 +50,30 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
         this.queries = queries;
     }
 
+    /** The usual INPE classes in words; any other goes as INPE publishes it. */
+    static final Map<String, String> CLASS_LABELS = Map.of(
+            "DESMATAMENTO_CR", "Desmatamento (corte raso)",
+            "DESMATAMENTO_VEG", "Desmatamento com vegetação",
+            "DEGRADACAO", "Degradação",
+            "CICATRIZ_DE_QUEIMADA", "Cicatriz de queimada",
+            "MINERACAO", "Mineração");
+
+    static String classLabel(String className) {
+        return className == null ? null : CLASS_LABELS.getOrDefault(className, className);
+    }
+
     @Override
     public BlockDefinition definition() {
         return new BlockDefinition("brgeo-deter-alerts", "DETER alerts",
-                "INPE DETER deforestation and degradation alerts in an area, by class, with monitoring coverage", "1.0.0",
+                "INPE DETER deforestation and degradation alerts in an area, by class, with monitoring coverage", "1.1.0",
                 List.of(BrGeoValues.GEOMETRY_INPUT,
                         BlockPort.optional("dateFrom", DataType.DATE, "only alerts seen on or after this date"),
                         BlockPort.optional("dateTo", DataType.DATE, "only alerts seen on or before this date")),
                 List.of(
                         BlockPort.required("alerts", DataType.ARRAY,
-                                "up to 200, newest first: {viewDate, className, product, productName, overlapHa, satellite, sensor}"),
+                                "up to 200, newest first: {viewDate, className, classLabel, product, productName, overlapHa, satellite, sensor}"),
                         BlockPort.required("byClass", DataType.ARRAY,
-                                "largest area first: {className, count, overlapHa, firstDate, lastDate}"),
+                                "largest area first: {className, classLabel, count, overlapHa, firstDate, lastDate}; classLabel is the class in words"),
                         BlockPort.required("count", DataType.NUMBER, "number of alerts in the area and period"),
                         BlockPort.required("totalOverlapHa", DataType.NUMBER, "sum of the alert areas inside the area, hectares"),
                         BlockPort.optional("lastAlertDate", DataType.DATE, "date of the most recent alert"),
@@ -129,6 +141,7 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("viewDate", viewDate);
                     item.put("className", className);
+                    item.put("classLabel", classLabel(className));
                     item.put("product", row.get("product"));
                     item.put("productName", MonitoringCoverage.nameOf(PRODUCTS, (String) row.get("product")));
                     item.put("overlapHa", ha);
@@ -141,6 +154,7 @@ public class BrGeoDeterAlertsBlock implements ReportBlock {
             areaByClass.forEach((className, ha) -> {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("className", className);
+                item.put("classLabel", classLabel(className));
                 item.put("count", countByClass.get(className));
                 item.put("overlapHa", BrGeoValues.round(ha[0], 4));
                 item.put("firstDate", datesByClass.get(className)[0]);

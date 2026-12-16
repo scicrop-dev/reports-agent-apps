@@ -1,0 +1,57 @@
+{
+  "id": "environmental-territorial-overlaps",
+  "version": "1.0.0",
+  "name": "Sobreposições ambientais e territoriais",
+  "description": "Cruza um imóvel do CAR, um arquivo do cliente ou um dado GIS com terras indígenas, territórios quilombolas, unidades de conservação, embargos, desmatamento, cursos d'água e com a APP, a Reserva Legal e a hidrografia declaradas no CAR. Traz mapas, hectares e percentual por base, os pontos para verificação com coordenada, as áreas protegidas próximas, o contexto de solo, Censo e produção do BR Geo e a data de cada fonte.",
+  "category": "Socioambiental",
+  "inputs": [
+    {"name": "codImovel", "type": "string", "required": false, "label": "Código do imóvel no CAR (ou deixe em branco e informe o arquivo ou um dado GIS)"},
+    {"name": "area", "type": "geometry", "required": false, "label": "Arquivo do cliente (KMZ, KML ou GeoJSON), no lugar do código CAR"},
+    {"name": "gisDataset", "type": "string", "required": false, "picker": "gis-dataset", "label": "Ou um dado GIS do Data Library (conjunto)"},
+    {"name": "gisFeature", "type": "number", "required": false, "picker": "gis-feature", "label": "Feição do dado GIS (opcional; padrão todos os polígonos)"},
+    {"name": "farmName", "type": "string", "required": false, "label": "Nome da fazenda (opcional)"},
+    {"name": "crop", "type": "string", "required": false, "label": "Cultura para o zoneamento agrícola, ex.: Soja (opcional)"}
+  ],
+  "flow": {
+    "nodes": [
+      {"id": "area", "block": "report-area"},
+      {"id": "property", "block": "car-property", "optional": true},
+      {"id": "layers", "block": "car-environmental-layers", "optional": true},
+      {"id": "overlaps", "block": "area-environmental-overlaps"},
+      {"id": "embargoes", "block": "brgeo-embargoes"},
+      {"id": "deter", "block": "brgeo-deter-alerts"},
+      {"id": "prodes", "block": "brgeo-prodes"},
+      {"id": "municipalities", "block": "brgeo-municipalities"},
+      {"id": "biomes", "block": "brgeo-biomes"},
+      {"id": "soil", "block": "brgeo-soil-units", "optional": true},
+      {"id": "census", "block": "brgeo-census-evidence", "optional": true},
+      {"id": "crops", "block": "brgeo-crop-production", "values": {"limit": 10}, "optional": true},
+      {"id": "progress", "block": "brgeo-crop-progress", "optional": true},
+      {"id": "zarc", "block": "brgeo-zarc-risk", "values": {"limit": 12}, "optional": true}
+    ],
+    "connections": [
+      {"from": "inputs.codImovel", "to": "area.codImovel"},
+      {"from": "inputs.area", "to": "area.geometry"},
+      {"from": "inputs.farmName", "to": "area.name"},
+      {"from": "inputs.gisDataset", "to": "area.gisDataset"},
+      {"from": "inputs.gisFeature", "to": "area.gisFeature"},
+      {"from": "area.codImovel", "to": "property.codImovel"},
+      {"from": "area.codImovel", "to": "layers.codImovel"},
+      {"from": "area.geometry", "to": "overlaps.geometry"},
+      {"from": "area.geometry", "to": "embargoes.geometry"},
+      {"from": "area.geometry", "to": "deter.geometry"},
+      {"from": "area.geometry", "to": "prodes.geometry"},
+      {"from": "area.geometry", "to": "municipalities.geometry"},
+      {"from": "area.geometry", "to": "biomes.geometry"},
+      {"from": "area.geometry", "to": "soil.geometry"},
+      {"from": "area.geometry", "to": "census.geometry"},
+      {"from": "municipalities.mainIbgeCode", "to": "crops.municipalityIbge"},
+      {"from": "municipalities.mainUf", "to": "progress.uf"},
+      {"from": "municipalities.mainIbgeCode", "to": "zarc.municipalityIbge"},
+      {"from": "inputs.crop", "to": "zarc.crop"}
+    ]
+  },
+  "templateHtmlFile": "environmental-territorial-overlaps.html",
+  "templateCssFile": "report-base.css",
+  "page": { "size": "A4", "orientation": "portrait", "marginMm": 18 }
+}
