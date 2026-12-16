@@ -661,6 +661,16 @@ RUNNING
 FAILED
 ```
 
+Com uma seção ainda sendo preparada por outro app (seção 30):
+
+```text
+RENDERING
+   ↓
+WAITING
+   ↓
+COMPLETED
+```
+
 ---
 
 # 24. Execution Status
@@ -673,6 +683,7 @@ VALIDATING
 RUNNING
 RENDERING
 GENERATING_OUTPUT
+WAITING
 COMPLETED
 FAILED
 CANCELLED
@@ -809,6 +820,12 @@ PDF
 ```
 
 A arquitetura deve permitir essa evolução sem alterar o modelo conceitual.
+
+**O que já existe:** a execução continua síncrona, mas um Block pode dizer que o dado dele ainda está sendo
+preparado por outro app (`ReportBlock.pending`). A execução é gravada como `WAITING`, com resultado parcial já
+legível, e `WaitingExecutions` a retoma a cada minuto: `FlowExecutor.resume` roda de novo só os Blocks pendentes e
+os ligados a eles, e mantém o resto. Depois de 26 horas ela termina com o que houver. Uma prévia nunca espera.
+O primeiro uso é o `sathub-area-request` ([INTEGRATIONS.md](INTEGRATIONS.md) §1.3).
 
 ---
 

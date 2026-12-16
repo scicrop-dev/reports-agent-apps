@@ -50,6 +50,18 @@ public class ExecutionRepository {
                 Timestamp.from(Instant.now()), rerunOf);
     }
 
+    /** Executions with sections still being prepared, oldest first. */
+    public List<Long> waiting(int limit) {
+        initializer.requireReady();
+        return jdbc.queryForList("SELECT id FROM " + execution() + " WHERE status = 'WAITING' ORDER BY created_at LIMIT ?", Long.class, limit);
+    }
+
+    /** Stops waiting and keeps the result as it is. */
+    public void stopWaiting(long id) {
+        jdbc.update("UPDATE " + execution() + " SET status = ? WHERE id = ? AND status = 'WAITING'", ExecutionStatus.COMPLETED.name(), id);
+    }
+
+    /** Records the outcome; for an execution that was WAITING, in place of the previous one. */
     @Transactional
     public void finish(long id, ExecutionStatus status, Map<String, Map<String, Object>> values,
                        Map<String, String> blockVersions, ExecutionError error, Instant finishedAt, long durationMs,
@@ -58,6 +70,7 @@ public class ExecutionRepository {
                 + " error = ?::jsonb, finished_at = ?, duration_ms = ? WHERE id = ?",
                 status.name(), json.write(values), json.write(blockVersions), json.write(error),
                 Timestamp.from(finishedAt), durationMs, id);
+        jdbc.update("DELETE FROM " + block() + " WHERE execution_id = ?", id);
         for (BlockRun run : blocks) {
             jdbc.update("INSERT INTO " + block() + " (execution_id, position, node_id, block_id, block_version, status,"
                     + " inputs, outputs, error, started_at, finished_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?)",

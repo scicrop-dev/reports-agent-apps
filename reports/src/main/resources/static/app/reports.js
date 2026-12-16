@@ -638,9 +638,11 @@
             const execution = await api.post('/reports/' + state.report.id + '/execute',
                 { version: state.view.version.version, inputs: runInputs() });
             let html = null;
-            if (execution.status === 'COMPLETED') html = await api.get('/executions/' + execution.id + '/result');
+            if (hasResult(execution)) html = await api.get('/executions/' + execution.id + '/result');
             renderRun(execution, html);
-            showMessage('Execution #' + execution.id + ' stored (' + execution.status + ').', execution.status === 'COMPLETED' ? 'ok' : 'error');
+            showMessage(execution.status === 'WAITING'
+                ? 'Execution #' + execution.id + ' stored. Some sections are still being processed: the report completes by itself, you can leave this page.'
+                : 'Execution #' + execution.id + ' stored (' + execution.status + ').', hasResult(execution) ? 'ok' : 'error');
         } finally {
             setRunning(false);
         }
@@ -651,9 +653,40 @@
         ['btn-preview', 'btn-preview-pdf', 'btn-execute'].forEach((id) => { $(id).disabled = running; });
     }
 
+    /** WAITING has a result too: only some sections are still being processed. */
+    function hasResult(execution) {
+        return execution.status === 'COMPLETED' || execution.status === 'WAITING';
+    }
+
+    function statusChip(status) {
+        return 'span.chip.' + (status === 'COMPLETED' ? 'ok' : status === 'WAITING' ? 'warn' : 'error');
+    }
+
+    /** While a WAITING execution is on screen, looks for its complete result. */
+    function watchWaiting(execution) {
+        clearTimeout(state.waitingTimer);
+        if (execution.status !== 'WAITING') return;
+        const shown = () => state.lastExecution && state.lastExecution.id === execution.id;
+        state.waitingTimer = setTimeout(async () => {
+            if (!shown()) return;
+            try {
+                const now = await api.get('/executions/' + execution.id);
+                if (now.status !== 'WAITING') {
+                    const html = hasResult(now) ? await api.get('/executions/' + now.id + '/result') : null;
+                    if (!shown()) return;
+                    renderRun(now, html);
+                    showMessage('Execution #' + now.id + ' is complete.', 'ok');
+                    return;
+                }
+            } catch (e) { /* offline for a moment: try again */ }
+            if (shown()) watchWaiting(execution);
+        }, 30000);
+    }
+
     /** Status, error, one row per Block, and the report in a sandboxed frame (no scripts, no origin). */
     function renderRun(execution, html) {
         state.lastExecution = execution;
+        watchWaiting(execution);
         renderFlow();
         const box = clear($('run-result'));
         box.appendChild(executionSummary(execution));
@@ -689,9 +722,8 @@
     }
 
     function executionSummary(execution) {
-        const ok = execution.status === 'COMPLETED';
         const summary = el('div.run-summary', null,
-            el('span.chip.' + (ok ? 'ok' : 'error'), null, execution.status),
+            el(statusChip(execution.status), null, execution.status),
             el('span.muted', null, (execution.id ? '#' + execution.id + ' - ' : 'preview - ') + 'v' + execution.reportVersion
                 + ' - ' + (execution.durationMs == null ? '-' : execution.durationMs + ' ms')));
         if (execution.error) {
@@ -738,20 +770,20 @@
             el('tbody', null, list.map((e) => el('tr', null,
                 el('td', null, String(e.id), e.rerunOf ? el('span.muted', null, ' (re-run of #' + e.rerunOf + ')') : null),
                 el('td', null, 'v' + e.reportVersion),
-                el('td', null, el('span.chip.' + (e.status === 'COMPLETED' ? 'ok' : 'error'), null, e.status)),
+                el('td', null, el(statusChip(e.status), null, e.status)),
                 el('td', null, e.startedBy || '-'),
                 el('td', null, formatDate(e.createdAt)),
                 el('td', null, e.durationMs == null ? '-' : e.durationMs + ' ms'),
                 el('td.actions', null,
                     el('button.icon', { onclick: () => showExecution(e.id).catch(fail) }, 'Details'),
-                    e.status === 'COMPLETED' ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
+                    hasResult(e) ? el('button.icon', { onclick: () => api.download('GET', '/executions/' + e.id + '/result?format=pdf', undefined, slug(state.report.name) + '-' + e.id + '.pdf').catch(fail) }, 'PDF') : null,
                     el('button.icon', { onclick: (ev) => guarded(ev.target, () => rerun(e.id)) }, 'Re-run')))))));
     }
 
     async function showExecution(id) {
         const execution = await api.get('/executions/' + id);
         let html = null;
-        if (execution.status === 'COMPLETED') html = await api.get('/executions/' + id + '/result');
+        if (hasResult(execution)) html = await api.get('/executions/' + id + '/result');
         showTab('preview');
         renderRun(execution, html);
     }
@@ -762,7 +794,7 @@
         notes.unshift(result.identicalValues ? 'Every block produced the same outputs as in #' + id + '.'
             : 'The outputs differ from #' + id + ' (or one of the runs failed).');
         showMessage('Re-run #' + result.execution.id + ' of #' + id + ': ' + result.execution.status,
-            result.execution.status === 'COMPLETED' ? 'ok' : 'error', notes);
+            hasResult(result.execution) ? 'ok' : 'error', notes);
         await loadExecutions();
     }
 
