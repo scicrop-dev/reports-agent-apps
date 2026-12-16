@@ -30,6 +30,7 @@ import com.infinitestack.reports.blocks.car.CarPropertyBlock;
 import com.infinitestack.reports.blocks.car.CarPropertyGeometryBlock;
 import com.infinitestack.reports.blocks.car.CarPropertyMapBlock;
 import com.infinitestack.reports.blocks.car.ReportAreaBlock;
+import com.infinitestack.reports.blocks.skillslab.SkillsLabPythonBlock;
 import com.infinitestack.reports.config.ReportsLimits;
 import com.infinitestack.reports.engine.block.BlockDefinition;
 import com.infinitestack.reports.engine.block.BlockPort;
@@ -81,7 +82,8 @@ class ReadyMadeAgainstRealBlocksTest {
                 new BrWeatherWaterBalanceBlock(null, "/nonexistent"), new BrWeatherTemperatureAnomalyBlock(null),
                 new BrGeoSoilUnitsBlock(null), new BrGeoSoilProfilesBlock(null), new BrGeoCensusEvidenceBlock(null),
                 new BrGeoCropProductionHistoryBlock(null), new BrGeoZarcCultivarsBlock(null),
-                new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null));
+                new SatelliteHubIndexCompareBlock(null), new SatelliteHubIndexAnomalyBlock(null),
+                new SkillsLabPythonBlock(null));
     }
 
     @Test

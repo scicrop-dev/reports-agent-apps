@@ -107,6 +107,9 @@ mvn -q test                  # testes (nem todo app tem; ver src/test)
   `areaName`, `gisDataset` com `"picker": "gis-dataset"` e `gisFeature` com `"picker": "gis-feature"`), ligue os Blocks do CAR em `area.codImovel` e marque-os `"optional": true`; seções do CAR
   no template ficam em `{{#area.isCar}}`. Nó opcional é pulado sem input e não derruba a execução se
   falhar (outputs nulos); use isso para fontes de rede ou dado recente (ARCHITECTURE §47.5.1).
+- **Arquivo num input `geometry`:** todo input desse tipo ganha, no formulário de execução, um botão de arquivo
+  KMZ, KML ou GeoJSON (`static/app/geo-file.js`, sem biblioteca). O arquivo é lido no navegador e vira GeoJSON no
+  campo; o servidor só recebe o GeoJSON.
 - Template novo além de `isp-index`/`isp-status` não existe: a UI é uma página só, com JS em
   `static/app/*.js` e CodeMirror 5.65.16 vendorado em `static/vendor/codemirror/`. O editor visual de Flow
   é `static/app/flow-graph.js` (DOM + SVG, sem biblioteca; ARCHITECTURE §47.7). As alturas das linhas

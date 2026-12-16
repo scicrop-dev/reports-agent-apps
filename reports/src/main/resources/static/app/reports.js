@@ -543,7 +543,8 @@
                 : STRUCTURED.includes(input.type)
                     ? el('textarea', { id, rows: 3, placeholder: 'JSON' })
                     : el('input', { id, type: input.type === 'date' ? 'date' : 'text', placeholder: input.type });
-            box.appendChild(el('div.field', null, el('label', { for: id }, (input.label || input.name) + (input.required ? ' *' : '')), field));
+            box.appendChild(el('div.field', null, el('label', { for: id }, (input.label || input.name) + (input.required ? ' *' : '')), field,
+                input.type === 'geometry' ? window.ReportsGeoFile.control(field) : null));
         });
         loadGisDatasets(inputs);
         $('run-version-note').textContent = state.dirty
